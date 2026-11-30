@@ -10,6 +10,8 @@ const MAX_OUTPUT_LENGTH = 10000;
 const MAX_ERROR_LENGTH = 20000;
 
 const MAX_STEPS = 500;
+const MAX_TRACE_RECORDS = MAX_STEPS + 1;
+
 const MAX_VARIABLES = 50;
 const MAX_VARIABLE_LENGTH = 200;
 const MAX_TRACE_FILE_LENGTH = 20000000;
@@ -69,13 +71,16 @@ function readTraceSteps(php, traceFile) {
     .split(/\r?\n/)
     .filter((line) => line.trim());
 
-  if (lines.length > MAX_STEPS) {
+  if (lines.length > MAX_TRACE_RECORDS) {
     throw new Error(
       "Maximum execution steps exceeded."
     );
   }
 
   const steps = [];
+
+  let completed = false;
+  let executionSteps = 0;
 
   for (const line of lines) {
     let record;
@@ -91,6 +96,7 @@ function readTraceSteps(php, traceFile) {
       record.stepNumber !== steps.length + 1 ||
       !Number.isInteger(record.lineNumber) ||
       record.lineNumber < 1 ||
+      !["line", "complete"].includes(record.event) ||
       !record.variables ||
       typeof record.variables !== "object" ||
       Array.isArray(record.variables) ||
@@ -99,12 +105,38 @@ function readTraceSteps(php, traceFile) {
       throw new Error("Invalid PHP trace data.");
     }
 
+    if (completed) {
+      throw new Error(
+        "Unexpected trace record after completion."
+      );
+    }
+
+    if (record.event === "line") {
+      executionSteps++;
+
+      if (executionSteps > MAX_STEPS) {
+        throw new Error(
+          "Maximum execution steps exceeded."
+        );
+      }
+    }
+
+    if (record.event === "complete") {
+      completed = true;
+    }
+
     const variables = Object.create(null);
 
     for (const [name, value] of Object.entries(
       record.variables
     ).slice(0, MAX_VARIABLES)) {
-      variables[name] = String(value).slice(
+      if (typeof value !== "string") {
+        throw new Error(
+          "Invalid PHP variable snapshot."
+        );
+      }
+
+      variables[name] = value.slice(
         0,
         MAX_VARIABLE_LENGTH
       );
@@ -113,14 +145,16 @@ function readTraceSteps(php, traceFile) {
     steps.push({
       stepNumber: steps.length + 1,
       lineNumber: record.lineNumber,
-      event: "line",
+      event: record.event,
       variables,
       output: record.output.slice(
         0,
         MAX_OUTPUT_LENGTH
       ),
       explanation:
-        `Executing line ${record.lineNumber}`,
+        record.event === "complete"
+          ? "Program execution completed."
+          : `Executing line ${record.lineNumber}`,
     });
   }
 
@@ -175,6 +209,7 @@ self.addEventListener("message", async (event) => {
         error?.message ||
           "Unable to prepare PHP code."
       );
+
       return;
     }
 
@@ -215,8 +250,11 @@ self.addEventListener("message", async (event) => {
         false,
         output,
         "Maximum console output exceeded.",
-        steps
+        steps.filter(
+          (step) => step.event !== "complete"
+        )
       );
+
       return;
     }
 
@@ -226,8 +264,11 @@ self.addEventListener("message", async (event) => {
         output,
         errors ||
           `PHP execution failed with exit code ${response.exitCode}.`,
-        steps
+        steps.filter(
+          (step) => step.event !== "complete"
+        )
       );
+
       return;
     }
 
@@ -238,6 +279,20 @@ self.addEventListener("message", async (event) => {
         "PHP executed, but no trace records were captured.",
         steps
       );
+
+      return;
+    }
+
+    const finalStep = steps[steps.length - 1];
+
+    if (finalStep.event !== "complete") {
+      sendResult(
+        false,
+        output,
+        "PHP execution ended before the final execution snapshot.",
+        steps
+      );
+
       return;
     }
 
@@ -267,7 +322,9 @@ self.addEventListener("message", async (event) => {
         error?.response?.errors ||
           error?.message ||
           "PHP execution failed.",
-        steps
+        steps.filter(
+          (step) => step.event !== "complete"
+        )
       );
 
     } else {

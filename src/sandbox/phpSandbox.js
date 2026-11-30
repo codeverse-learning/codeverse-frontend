@@ -4,6 +4,7 @@ const APP_ORIGIN =
   "https://codeverse-olive-three.vercel.app";
 
 const TEST_TIMEOUT = 145000;
+const MAX_TRACE_RECORDS = 501;
 
 const EXPECTED_OUTPUT =
   "IF|123|8|10|26|30|12";
@@ -49,8 +50,18 @@ function finish(message) {
 function verifyTrace(result) {
   const steps = result.steps;
 
+  const finalStep = steps.at(-1);
+
+  const executionSteps = steps.filter(
+    (step) => step?.event === "line"
+  );
+
+  const completionSteps = steps.filter(
+    (step) => step?.event === "complete"
+  );
+
   function hasSnapshot(expected) {
-    return steps.some((step) =>
+    return executionSteps.some((step) =>
       Object.entries(expected).every(
         ([name, value]) =>
           step.variables?.[name] === value
@@ -61,7 +72,7 @@ function verifyTrace(result) {
   function hasOrderedSnapshots(snapshots) {
     let index = 0;
 
-    for (const step of steps) {
+    for (const step of executionSteps) {
       const expected = snapshots[index];
 
       if (!expected) break;
@@ -81,13 +92,15 @@ function verifyTrace(result) {
 
   const validTrace =
     steps.length > 0 &&
+    steps.length <= MAX_TRACE_RECORDS &&
+    executionSteps.length <= 500 &&
     steps.every(
       (step, index) =>
         step &&
         step.stepNumber === index + 1 &&
         Number.isInteger(step.lineNumber) &&
         step.lineNumber > 0 &&
-        step.event === "line" &&
+        ["line", "complete"].includes(step.event) &&
         typeof step.output === "string" &&
         step.variables &&
         typeof step.variables === "object" &&
@@ -105,6 +118,13 @@ function verifyTrace(result) {
       },
     ];
   }
+
+  const expectedFinalVariables = {
+    x: "10",
+    i: "4",
+    value: "6",
+    j: "3",
+  };
 
   return [
     {
@@ -188,6 +208,42 @@ function verifyTrace(result) {
         !hasSnapshot({ j: "4" }) &&
         !hasSnapshot({ j: "5" }),
     },
+    {
+      name: "Single final completion event",
+      passed:
+        completionSteps.length === 1 &&
+        finalStep?.event === "complete",
+    },
+    {
+      name: "Final variable snapshot",
+      passed:
+        finalStep?.event === "complete" &&
+        Object.entries(expectedFinalVariables).every(
+          ([name, value]) =>
+            finalStep.variables?.[name] === value
+        ),
+    },
+    {
+      name: "Final console output snapshot",
+      passed:
+        finalStep?.event === "complete" &&
+        finalStep.output === EXPECTED_OUTPUT,
+    },
+    {
+      name: "Function scope isolation",
+      passed:
+        finalStep?.event === "complete" &&
+        !Object.hasOwn(finalStep.variables, "a") &&
+        !Object.hasOwn(finalStep.variables, "b") &&
+        !Object.hasOwn(finalStep.variables, "sum"),
+    },
+    {
+      name: "Expected execution record count",
+      passed:
+        executionSteps.length === 49 &&
+        completionSteps.length === 1 &&
+        steps.length === 50,
+    },
   ];
 }
 
@@ -250,7 +306,7 @@ function handleMessage(event) {
       typeof result.output !== "string" ||
       result.output.length > 10000 ||
       !Array.isArray(result.steps) ||
-      result.steps.length > 500
+      result.steps.length > MAX_TRACE_RECORDS
     ) {
       finish("Invalid PHP trace response.");
       return;
@@ -262,10 +318,35 @@ function handleMessage(event) {
     log("\n--- EXPECTED OUTPUT ---");
     log(EXPECTED_OUTPUT);
 
-    log("\n--- EXECUTION TRACE ---");
-    log(JSON.stringify(result.steps, null, 2));
+    log("\n--- EXECUTION SUMMARY ---");
 
-    log(`\nTotal steps: ${result.steps.length}`);
+    log(`Total records: ${result.steps.length}`);
+
+    log(
+      `Execution steps: ${
+        result.steps.filter(
+          (step) => step?.event === "line"
+        ).length
+      }`
+    );
+
+    log(
+      `Completion events: ${
+        result.steps.filter(
+          (step) => step?.event === "complete"
+        ).length
+      }`
+    );
+
+    log("\n--- FINAL EXECUTION SNAPSHOT ---");
+
+    log(
+      JSON.stringify(
+        result.steps.at(-1) || null,
+        null,
+        2
+      )
+    );
 
     if (result.error) {
       log(
@@ -298,8 +379,8 @@ function handleMessage(event) {
 
     finish(
       verified
-        ? "\nAdvanced PHP tracing test PASSED."
-        : "\nAdvanced PHP tracing test FAILED."
+        ? "\nPHP completion tracing test PASSED."
+        : "\nPHP completion tracing test FAILED."
     );
 
     return;
@@ -331,7 +412,7 @@ function runTest() {
   runButton.disabled = true;
 
   outputElement.textContent =
-    "Starting advanced PHP tracing verification...";
+    "Starting PHP completion tracing verification...";
 
   window.addEventListener(
     "message",

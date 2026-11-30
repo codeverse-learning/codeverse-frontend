@@ -25,6 +25,14 @@ export function createPHPTraceProgram(code) {
     );
   }
 
+  const finalLine = Math.max(
+    1,
+    code.trimEnd().split(/\r\n|\n|\r/).length
+  );
+
+  const completionTrace =
+    `\\${traceName}(${finalLine}, get_defined_vars(), "complete");`;
+
   const program = `<?php
 ${runtime}
 
@@ -32,6 +40,8 @@ ob_start();
 
 try {
 ${source}
+
+${completionTrace}
 
 } finally {
     if (ob_get_level() > 0) {
@@ -43,8 +53,9 @@ ${source}
   return {
     language: "php",
     traceName,
-    traceFile: `/tmp/${traceName}.jsonl`,
+    traceFile: "/tmp/" + traceName + ".jsonl",
     code: program,
     statementCount,
+    finalLine,
   };
 }

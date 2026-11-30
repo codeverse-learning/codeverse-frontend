@@ -9,16 +9,35 @@ export function createPHPTraceRuntime(traceName) {
   }
 
   return `
-function ${traceName}($line, $variables) {
+function ${traceName}($line, $variables, $event = "line") {
     static $stepNumber = 0;
+    static $completed = false;
 
-    $stepNumber++;
+    if ($completed) {
+        throw new \\RuntimeException(
+            "Execution trace is already complete."
+        );
+    }
 
-    if ($stepNumber > ${MAX_STEPS}) {
-        throw new \\\\RuntimeException(
+    if ($event !== "line" && $event !== "complete") {
+        throw new \\RuntimeException(
+            "Invalid execution trace event."
+        );
+    }
+
+    if ($event === "line" && $stepNumber >= ${MAX_STEPS}) {
+        throw new \\RuntimeException(
             "Maximum execution steps exceeded."
         );
     }
+
+    if ($stepNumber >= ${MAX_STEPS + 1}) {
+        throw new \\RuntimeException(
+            "Maximum execution steps exceeded."
+        );
+    }
+
+    $stepNumber++;
 
     $snapshot = [];
 
@@ -75,7 +94,7 @@ function ${traceName}($line, $variables) {
     }
 
     if (strlen($output) > ${MAX_OUTPUT_LENGTH}) {
-        throw new \\\\RuntimeException(
+        throw new \\RuntimeException(
             "Maximum console output exceeded."
         );
     }
@@ -83,13 +102,15 @@ function ${traceName}($line, $variables) {
     $record = [
         "stepNumber" => $stepNumber,
         "lineNumber" => $line,
-        "event" => "line",
+        "event" => $event,
         "variables" => (object) $snapshot,
         "output" => $output,
-        "explanation" => "Executing line " . $line
+        "explanation" => $event === "complete"
+            ? "Program execution completed."
+            : "Executing line " . $line
     ];
 
-    file_put_contents(
+    $written = file_put_contents(
         "/tmp/${traceName}.jsonl",
         json_encode(
             $record,
@@ -98,6 +119,16 @@ function ${traceName}($line, $variables) {
         ) . PHP_EOL,
         FILE_APPEND
     );
+
+    if ($written === false) {
+        throw new \\RuntimeException(
+            "Unable to save execution trace."
+        );
+    }
+
+    if ($event === "complete") {
+        $completed = true;
+    }
 }
-`.replaceAll("\\\\", "\\");
+`;
 }
