@@ -8,9 +8,7 @@
     http-equiv="Content-Security-Policy"
     content="
       default-src 'none';
-      script-src 'unsafe-inline'
-        'wasm-unsafe-eval'
-        https://codeverse-olive-three.vercel.app/assets/;
+      script-src 'unsafe-inline' 'wasm-unsafe-eval';
       worker-src blob:;
       connect-src
         https://codeverse-olive-three.vercel.app/assets/;
@@ -34,6 +32,7 @@
 
       const MAX_INITIALIZATION_TIME = 120000;
       const MAX_EXECUTION_TIME = 15000;
+      const MAX_WORKER_LENGTH = 2000000;
 
       const TEST_CODE =
         '<?php echo "CODEVERSE PHP Runtime: " . PHP_VERSION;';
@@ -45,15 +44,14 @@
       let worker = null;
       let blobUrl = null;
       let timeout = null;
+      let controller = null;
+
       let started = false;
       let finished = false;
       let executing = false;
 
       function send(message) {
-        parentWindow.postMessage(
-          message,
-          APP_ORIGIN
-        );
+        parentWindow.postMessage(message, APP_ORIGIN);
       }
 
       function status(phase, message) {
@@ -67,6 +65,11 @@
 
       function cleanup() {
         clearTimeout(timeout);
+
+        if (controller) {
+          controller.abort();
+          controller = null;
+        }
 
         if (worker) {
           worker.terminate();
@@ -129,7 +132,7 @@
         }
       }
 
-      window.addEventListener("message", (event) => {
+      window.addEventListener("message", async (event) => {
         if (
           event.source !== parentWindow ||
           event.origin !== APP_ORIGIN ||
@@ -164,33 +167,72 @@
           return;
         }
 
+        setTimeoutLimit(
+          MAX_INITIALIZATION_TIME,
+          "PHP runtime initialization timed out."
+        );
+
         try {
+          controller = new AbortController();
+
           status(
             "INITIALIZING",
-            "Creating isolated PHP Web Worker..."
+            "Downloading PHP worker bundle..."
           );
 
-          const bootstrap = `
-            import ${JSON.stringify(workerUrl)};
-          `;
+          const response = await fetch(workerUrl, {
+            method: "GET",
+            mode: "cors",
+            credentials: "omit",
+            redirect: "error",
+            signal: controller.signal
+          });
+
+          if (!response.ok) {
+            throw new Error(
+              "PHP worker download failed: HTTP " +
+              response.status
+            );
+          }
+
+          let workerSource = await response.text();
+
+          if (finished) return;
+
+          if (
+            !workerSource.trim() ||
+            workerSource.length > MAX_WORKER_LENGTH ||
+            workerSource.trimStart().startsWith("<")
+          ) {
+            throw new Error("Invalid PHP worker bundle.");
+          }
+
+          status(
+            "INITIALIZING",
+            "PHP worker bundle downloaded."
+          );
+
+          // Convert generated WASM paths to absolute URLs.
+          workerSource = workerSource.replace(
+            /\/assets\/[a-zA-Z0-9_-]+\.wasm\b/g,
+            (path) => APP_ORIGIN + path
+          );
+
+          status(
+            "INITIALIZING",
+            "Creating isolated Classic Blob Worker..."
+          );
 
           const blob = new Blob(
-            [bootstrap],
+            [workerSource],
             { type: "application/javascript" }
           );
 
           blobUrl = URL.createObjectURL(blob);
 
           worker = new Worker(blobUrl, {
-            type: "module",
-            credentials: "omit",
             name: "codeverse-php-runtime"
           });
-
-          setTimeoutLimit(
-            MAX_INITIALIZATION_TIME,
-            "PHP runtime initialization timed out."
-          );
 
           worker.onmessage = (event) => {
             if (finished) return;
@@ -254,8 +296,10 @@
 
           worker.onerror = (event) => {
             fail(
-              event.message ||
-              "PHP Web Worker failed to start."
+              (event.message ||
+                "PHP Web Worker failed to start.") +
+              "\nWorker line: " + (event.lineno || 0) +
+              "\nWorker column: " + (event.colno || 0)
             );
           };
 
@@ -275,10 +319,12 @@
           });
 
         } catch (error) {
-          fail(
-            error.message ||
-            "Unable to initialize PHP sandbox."
-          );
+          if (!finished) {
+            fail(
+              error.message ||
+              "Unable to initialize PHP sandbox."
+            );
+          }
         }
       });
 

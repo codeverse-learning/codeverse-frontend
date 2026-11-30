@@ -39,7 +39,7 @@ export default defineConfig({
   ],
 
   worker: {
-    format: "es",
+    format: "iife",
 
     plugins: () => [
       phpWasmAssetPlugin(),
@@ -56,6 +56,7 @@ export default defineConfig({
     rolldownOptions: {
       input: {
         main: resolve(import.meta.dirname, "index.html"),
+
         phpSandbox: resolve(
           import.meta.dirname,
           "php-sandbox.html"
