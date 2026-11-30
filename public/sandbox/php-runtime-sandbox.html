@@ -34,12 +34,62 @@
       const MAX_EXECUTION_TIME = 15000;
       const MAX_WORKER_LENGTH = 2000000;
 
-      const TEST_CODE = `<?php
-        $x = 10;
-        $y = 20;
-        $sum = $x + $y;
-        echo $sum;
-        `;
+     const TEST_CODE = `<?php
+      $x = 10;
+
+      if ($x > 5) {
+          echo "IF|";
+      } elseif ($x == 5) {
+          echo "ELSEIF|";
+      } else {
+          echo "ELSE|";
+      }
+
+      for ($i = 1; $i <= 3; $i++) {
+          echo $i;
+      }
+
+      echo "|";
+
+      while ($x > 8) {
+          $x--;
+      }
+
+      echo $x . "|";
+
+      do {
+          $x++;
+      } while ($x < 10);
+
+      echo $x . "|";
+
+      foreach ([2, 4, 6] as $value) {
+          if ($value == 4) {
+              continue;
+          }
+
+          echo $value;
+      }
+
+      echo "|";
+
+      function add($a, $b) {
+          $sum = $a + $b;
+          return $sum;
+      }
+
+      echo add(10, 20);
+
+      echo "|";
+
+      for ($j = 1; $j <= 5; $j++) {
+          if ($j == 3) {
+              break;
+          }
+
+          echo $j;
+      }
+      `;
       const parentWindow = window.parent;
 
       if (parentWindow === window) return;

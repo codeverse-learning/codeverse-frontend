@@ -5,6 +5,9 @@ const APP_ORIGIN =
 
 const TEST_TIMEOUT = 145000;
 
+const EXPECTED_OUTPUT =
+  "IF|123|8|10|26|30|12";
+
 const runButton =
   document.getElementById("run-test");
 
@@ -41,6 +44,151 @@ function cleanup() {
 function finish(message) {
   log(message);
   cleanup();
+}
+
+function verifyTrace(result) {
+  const steps = result.steps;
+
+  function hasSnapshot(expected) {
+    return steps.some((step) =>
+      Object.entries(expected).every(
+        ([name, value]) =>
+          step.variables?.[name] === value
+      )
+    );
+  }
+
+  function hasOrderedSnapshots(snapshots) {
+    let index = 0;
+
+    for (const step of steps) {
+      const expected = snapshots[index];
+
+      if (!expected) break;
+
+      const matches = Object.entries(expected).every(
+        ([name, value]) =>
+          step.variables?.[name] === value
+      );
+
+      if (matches) {
+        index++;
+      }
+    }
+
+    return index === snapshots.length;
+  }
+
+  const validTrace =
+    steps.length > 0 &&
+    steps.every(
+      (step, index) =>
+        step &&
+        step.stepNumber === index + 1 &&
+        Number.isInteger(step.lineNumber) &&
+        step.lineNumber > 0 &&
+        step.event === "line" &&
+        typeof step.output === "string" &&
+        step.variables &&
+        typeof step.variables === "object" &&
+        !Array.isArray(step.variables) &&
+        Object.values(step.variables).every(
+          (value) => typeof value === "string"
+        )
+    );
+
+  if (!validTrace) {
+    return [
+      {
+        name: "Trace structure",
+        passed: false,
+      },
+    ];
+  }
+
+  return [
+    {
+      name: "PHP execution",
+      passed: result.success && !result.error,
+    },
+    {
+      name: "Expected console output",
+      passed: result.output === EXPECTED_OUTPUT,
+    },
+    {
+      name: "Trace structure and step order",
+      passed: validTrace,
+    },
+    {
+      name: "If condition output",
+      passed: result.output.startsWith("IF|"),
+    },
+    {
+      name: "For loop iterations",
+      passed: hasOrderedSnapshots([
+        { i: "1" },
+        { i: "2" },
+        { i: "3" },
+      ]),
+    },
+    {
+      name: "While loop variable tracking",
+      passed: hasOrderedSnapshots([
+        { x: "10" },
+        { x: "9" },
+        { x: "8" },
+      ]),
+    },
+    {
+      name: "Do-while variable tracking",
+      passed: hasOrderedSnapshots([
+        { x: "8" },
+        { x: "9" },
+        { x: "10" },
+      ]),
+    },
+    {
+      name: "Foreach iterations",
+      passed: hasOrderedSnapshots([
+        { value: "2" },
+        { value: "4" },
+        { value: "6" },
+      ]),
+    },
+    {
+      name: "Continue statement output",
+      passed:
+        result.output.split("|")[4] === "26",
+    },
+    {
+      name: "Function parameters",
+      passed: hasSnapshot({
+        a: "10",
+        b: "20",
+      }),
+    },
+    {
+      name: "Function local variables",
+      passed: hasSnapshot({
+        a: "10",
+        b: "20",
+        sum: "30",
+      }),
+    },
+    {
+      name: "Return statement output",
+      passed:
+        result.output.split("|")[5] === "30",
+    },
+    {
+      name: "Break statement output",
+      passed:
+        result.output.split("|")[6] === "12" &&
+        hasSnapshot({ j: "3" }) &&
+        !hasSnapshot({ j: "4" }) &&
+        !hasSnapshot({ j: "5" }),
+    },
+  ];
 }
 
 function handleMessage(event) {
@@ -109,11 +257,12 @@ function handleMessage(event) {
     }
 
     log("\n--- PHP OUTPUT ---");
-
     log(result.output || "(No output)");
 
-    log("\n--- EXECUTION TRACE ---");
+    log("\n--- EXPECTED OUTPUT ---");
+    log(EXPECTED_OUTPUT);
 
+    log("\n--- EXECUTION TRACE ---");
     log(JSON.stringify(result.steps, null, 2));
 
     log(`\nTotal steps: ${result.steps.length}`);
@@ -125,51 +274,32 @@ function handleMessage(event) {
       );
     }
 
-    const expected = [
-      { line: 2, variables: {} },
-      { line: 3, variables: { x: "10" } },
-      {
-        line: 4,
-        variables: { x: "10", y: "20" },
-      },
-      {
-        line: 5,
-        variables: {
-          x: "10",
-          y: "20",
-          sum: "30",
-        },
-      },
-    ];
+    const checks = verifyTrace(result);
 
-    const traceVerified =
-      result.steps.length === expected.length &&
-      expected.every((item, index) => {
-        const step = result.steps[index];
+    log("\n--- TEST RESULTS ---");
 
-        return (
-          step &&
-          step.stepNumber === index + 1 &&
-          step.lineNumber === item.line &&
-          step.variables &&
-          typeof step.variables === "object" &&
-          Object.entries(item.variables).every(
-            ([name, value]) =>
-              step.variables[name] === value
-          )
-        );
-      });
+    for (const check of checks) {
+      log(
+        `${check.passed ? "PASS" : "FAIL"} - ${check.name}`
+      );
+    }
 
-    const verified =
-      result.success &&
-      !result.error &&
-      result.output.trim() === "30" &&
-      traceVerified;
+    const passedCount = checks.filter(
+      (check) => check.passed
+    ).length;
+
+    log(
+      `\nTests passed: ${passedCount}/${checks.length}`
+    );
+
+    const verified = checks.every(
+      (check) => check.passed
+    );
 
     finish(
       verified
-        ? "\nPHP tracing test PASSED."
-        : "\nPHP tracing test FAILED."
+        ? "\nAdvanced PHP tracing test PASSED."
+        : "\nAdvanced PHP tracing test FAILED."
     );
 
     return;
@@ -201,7 +331,7 @@ function runTest() {
   runButton.disabled = true;
 
   outputElement.textContent =
-    "Starting PHP tracing verification...";
+    "Starting advanced PHP tracing verification...";
 
   window.addEventListener(
     "message",
