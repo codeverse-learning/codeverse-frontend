@@ -100,7 +100,7 @@ export default function CodeTimeMachine() {
   const steps = result?.steps ?? [];
   const last = steps.length - 1;
   const current = steps[stepIndex] ?? null;
-  const isCompleted = current?.event === "completed";
+  const isCompleted = ["completed", "complete"].includes(current?.event);
   const hasStarted = stepIndex >= 0;
   const lines = code.split("\n");
   const previous = stepIndex > 0 ? steps[stepIndex - 1] : null;
@@ -357,7 +357,7 @@ export default function CodeTimeMachine() {
                   <div className="flex gap-2 overflow-x-auto pb-3" aria-label="Execution timeline">
                     {steps.map((step, index) => {
                       const selected = index === stepIndex;
-                      const completed = step.event === "completed";
+                      const completed = ["completed", "complete"].includes(step.event);
                       const sourceLine = lines[step.lineNumber - 1]?.trim() || "";
                       const priorVars = index > 0 ? (steps[index - 1].variables ?? {}) : null;
                       const stepVars = step.variables ?? {};

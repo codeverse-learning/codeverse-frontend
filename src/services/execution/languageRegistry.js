@@ -1,4 +1,3 @@
-
 export const LANGUAGE_REGISTRY = {
   python: {
     id: "python",
@@ -24,7 +23,7 @@ export const LANGUAGE_REGISTRY = {
     executionTimeout: 15000,
     maxCodeLength: 10000,
     maxSteps: 501,
-    },
+  },
 
   java: {
     id: "java",
@@ -57,8 +56,13 @@ export const LANGUAGE_REGISTRY = {
   php: {
     id: "php",
     label: "PHP",
-    engine: "server",
-    enabled: false,
+    engine: "browser",
+    enabled: true,
+    sandboxFile: "php-runtime-sandbox.html",
+    initializationTimeout: 120000,
+    executionTimeout: 15000,
+    maxCodeLength: 10000,
+    maxSteps: 501,
   },
 
   dart: {

@@ -1,4 +1,3 @@
-
 import {
   getLanguageConfig,
   getAvailableLanguages,
@@ -11,11 +10,18 @@ export async function executeCode(language, code) {
   const config = getLanguageConfig(language);
 
   if (!config) {
-    throw new Error("Unsupported programming language.");
+    throw new Error(
+      "Unsupported programming language."
+    );
   }
 
-  if (typeof code !== "string" || !code.trim()) {
-    throw new Error("Code cannot be empty.");
+  if (
+    typeof code !== "string" ||
+    !code.trim()
+  ) {
+    throw new Error(
+      "Code cannot be empty."
+    );
   }
 
   if (!config.enabled) {
@@ -24,9 +30,30 @@ export async function executeCode(language, code) {
     );
   }
 
+  if (
+    config.maxCodeLength &&
+    code.length > config.maxCodeLength
+  ) {
+    throw new Error(
+      `${config.label} code cannot exceed ${config.maxCodeLength.toLocaleString()} characters.`
+    );
+  }
+
   switch (config.engine) {
-    case "browser":
-      return await executeInSandbox(code, config);
+    case "browser": {
+      if (config.id === "php") {
+        const { executePHP } = await import(
+          "./phpExecution"
+        );
+
+        return await executePHP(code);
+      }
+
+      return await executeInSandbox(
+        code,
+        config
+      );
+    }
 
     case "server":
       throw new Error(
@@ -58,6 +85,7 @@ export function getExecutionInfo(language) {
     language: config.id,
     label: config.label,
     engine: config.engine,
+
     message: config.enabled
       ? `${config.label} execution is available.`
       : `${config.label} execution is under development.`,
