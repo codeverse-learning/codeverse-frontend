@@ -8,6 +8,20 @@ const SUPPORTED_STATEMENTS = new Set([
   "echo",
 ]);
 
+function createTraceIdentifier() {
+  const bytes = new Uint8Array(16);
+
+  crypto.getRandomValues(bytes);
+
+  const identifier = Array.from(bytes)
+    .map((byte) =>
+      byte.toString(16).padStart(2, "0")
+    )
+    .join("");
+
+  return `__codeverse_trace_${identifier}`;
+}
+
 export function instrumentPHP(code) {
   if (typeof code !== "string" || !code.trim()) {
     throw new Error("PHP code cannot be empty.");
@@ -29,8 +43,7 @@ export function instrumentPHP(code) {
     },
   });
 
-  const hasOpeningTag =
-    /^\s*<\?php\b/i.test(code);
+  const hasOpeningTag = /^\s*<\?php\b/i.test(code);
 
   let ast;
 
@@ -46,9 +59,7 @@ export function instrumentPHP(code) {
 
   const source = new MagicString(code);
 
-  const traceName =
-    "__codeverse_trace_" +
-    crypto.randomUUID().replace(/-/g, "");
+  const traceName = createTraceIdentifier();
 
   let statementCount = 0;
 
