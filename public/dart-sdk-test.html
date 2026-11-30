@@ -1,0 +1,189 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+
+    <meta name="viewport"
+          content="width=device-width, initial-scale=1.0">
+
+    <title>CODEVERSE Dart SDK Test</title>
+
+    <style>
+        * {
+            box-sizing: border-box;
+        }
+
+        body {
+            margin: 0;
+            padding: 30px;
+            background: #09090f;
+            color: #ffffff;
+            font-family: Arial, sans-serif;
+        }
+
+        .container {
+            max-width: 800px;
+            margin: 40px auto;
+            padding: 30px;
+            background: #15151f;
+            border: 1px solid #303040;
+            border-radius: 16px;
+        }
+
+        h1 {
+            color: #a78bfa;
+        }
+
+        p {
+            color: #a1a1aa;
+            line-height: 1.6;
+        }
+
+        button {
+            background: #7c3aed;
+            color: white;
+            border: none;
+            border-radius: 8px;
+            padding: 14px 24px;
+            cursor: pointer;
+            font-size: 15px;
+        }
+
+        button:disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
+        }
+
+        pre {
+            margin-top: 24px;
+            padding: 20px;
+            background: #09090f;
+            border: 1px solid #303040;
+            border-radius: 10px;
+            color: #86efac;
+            white-space: pre-wrap;
+            overflow-wrap: anywhere;
+            line-height: 1.6;
+        }
+    </style>
+</head>
+
+<body>
+
+    <div class="container">
+
+        <h1>CODEVERSE Dart SDK Test</h1>
+
+        <p>
+            Browser-based Dart WASM compiler
+            initialization verification.
+        </p>
+
+        <button id="run-test">
+            Initialize Dart SDK
+        </button>
+
+        <pre id="output">Waiting to start...</pre>
+
+    </div>
+
+    <script src="/dart-bridge/dart-bridge.js"></script>
+
+    <script>
+        const button = document.getElementById("run-test");
+        const output = document.getElementById("output");
+
+        function log(message) {
+            output.textContent += message + "\n";
+        }
+
+        button.addEventListener("click", async () => {
+            button.disabled = true;
+            output.textContent = "";
+
+            const startTime = performance.now();
+
+            try {
+                log("CODEVERSE Dart SDK Verification");
+                log("--------------------------------");
+
+                if (!window.codeverseDartBridgeReady) {
+                    throw new Error(
+                        "Dart JavaScript bridge is unavailable."
+                    );
+                }
+
+                log("[PASS] Dart JavaScript bridge loaded");
+
+                log(
+                    "Bridge version: " +
+                    window.codeverseDartBridgeVersion
+                );
+
+                const assetUrl = new URL(
+                    "/dartpad-sdk/",
+                    window.location.origin
+                ).href;
+
+                log("SDK URL: " + assetUrl);
+
+                log("Checking SDK metadata...");
+
+                const response = await fetch(
+                    assetUrl + "version.json",
+                    { credentials: "omit" }
+                );
+
+                if (!response.ok) {
+                    throw new Error(
+                        "SDK metadata is unavailable."
+                    );
+                }
+
+                const version = await response.json();
+
+                log("[PASS] SDK metadata loaded");
+                log("Dart version: " + version.dartVersion);
+
+                log(
+                    "Supported modes: " +
+                    version.modes.join(", ")
+                );
+
+                log("Initializing WASM compiler worker...");
+
+                const result =
+                    await window.codeverseCheckDartSDK(
+                        assetUrl
+                    );
+
+                log("[PASS] Compiler worker initialized");
+
+                log("Worker response: " + result);
+
+                const seconds = (
+                    (performance.now() - startTime) / 1000
+                ).toFixed(2);
+
+                log("--------------------------------");
+                log("SDK INITIALIZATION SUCCESSFUL");
+                log("Total time: " + seconds + " seconds");
+
+            } catch (error) {
+                log("--------------------------------");
+
+                log(
+                    "[FAIL] " +
+                    (error?.message || String(error))
+                );
+
+                log("SDK INITIALIZATION FAILED");
+
+            } finally {
+                button.disabled = false;
+            }
+        });
+    </script>
+
+</body>
+</html>

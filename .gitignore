@@ -27,3 +27,5 @@ dist-ssr
 .env
 .env.*
 !.env.example
+# Dart WASM compiler binary
+/public/dartpad-sdk/worker.wasm
