@@ -2,7 +2,6 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
-
   <meta name="referrer" content="no-referrer" />
 
   <meta
@@ -30,19 +29,279 @@
     (() => {
       "use strict";
 
+      const APP_ORIGIN =
+        "https://codeverse-olive-three.vercel.app";
+
+      const MAX_INITIALIZATION_TIME = 120000;
+      const MAX_EXECUTION_TIME = 15000;
+
+      const TEST_CODE =
+        '<?php echo "CODEVERSE PHP Runtime: " . PHP_VERSION;';
+
       const parentWindow = window.parent;
 
-      if (parentWindow === window) {
-        return;
+      if (parentWindow === window) return;
+
+      let worker = null;
+      let blobUrl = null;
+      let timeout = null;
+      let started = false;
+      let finished = false;
+      let executing = false;
+
+      function send(message) {
+        parentWindow.postMessage(
+          message,
+          APP_ORIGIN
+        );
       }
 
-      parentWindow.postMessage(
-        {
-          type: "READY",
-          language: "php"
-        },
-        "*"
+      function status(phase, message) {
+        send({
+          type: "STATUS",
+          language: "php",
+          phase,
+          message
+        });
+      }
+
+      function cleanup() {
+        clearTimeout(timeout);
+
+        if (worker) {
+          worker.terminate();
+          worker = null;
+        }
+
+        if (blobUrl) {
+          URL.revokeObjectURL(blobUrl);
+          blobUrl = null;
+        }
+      }
+
+      function finish(message) {
+        if (finished) return;
+
+        finished = true;
+        cleanup();
+        send(message);
+      }
+
+      function fail(message) {
+        finish({
+          type: "ERROR",
+          language: "php",
+          message: String(message).slice(0, 2000)
+        });
+      }
+
+      function setTimeoutLimit(duration, message) {
+        clearTimeout(timeout);
+
+        timeout = setTimeout(() => {
+          fail(message);
+        }, duration);
+      }
+
+      function validateWorkerUrl(value) {
+        try {
+          const url = new URL(value);
+
+          if (url.origin !== APP_ORIGIN) {
+            return null;
+          }
+
+          if (
+            !/^\/assets\/phpWorker-[a-zA-Z0-9_-]+\.js$/
+              .test(url.pathname)
+          ) {
+            return null;
+          }
+
+          if (url.search || url.hash) {
+            return null;
+          }
+
+          return url.href;
+
+        } catch {
+          return null;
+        }
+      }
+
+      window.addEventListener("message", (event) => {
+        if (
+          event.source !== parentWindow ||
+          event.origin !== APP_ORIGIN ||
+          started ||
+          finished
+        ) {
+          return;
+        }
+
+        const message = event.data;
+
+        if (
+          !message ||
+          message.type !== "PHP_RUNTIME_TEST"
+        ) {
+          return;
+        }
+
+        started = true;
+
+        status(
+          "INITIALIZING",
+          "PHP runtime test request received."
+        );
+
+        const workerUrl = validateWorkerUrl(
+          message.workerUrl
+        );
+
+        if (!workerUrl) {
+          fail("Invalid PHP runtime worker URL.");
+          return;
+        }
+
+        try {
+          status(
+            "INITIALIZING",
+            "Creating isolated PHP Web Worker..."
+          );
+
+          const bootstrap = `
+            import ${JSON.stringify(workerUrl)};
+          `;
+
+          const blob = new Blob(
+            [bootstrap],
+            { type: "application/javascript" }
+          );
+
+          blobUrl = URL.createObjectURL(blob);
+
+          worker = new Worker(blobUrl, {
+            type: "module",
+            credentials: "omit",
+            name: "codeverse-php-runtime"
+          });
+
+          setTimeoutLimit(
+            MAX_INITIALIZATION_TIME,
+            "PHP runtime initialization timed out."
+          );
+
+          worker.onmessage = (event) => {
+            if (finished) return;
+
+            const data = event.data;
+
+            if (!data || typeof data !== "object") {
+              return;
+            }
+
+            if (data.type === "STATUS") {
+              if (
+                data.phase === "EXECUTING" &&
+                !executing
+              ) {
+                executing = true;
+
+                setTimeoutLimit(
+                  MAX_EXECUTION_TIME,
+                  "PHP execution timed out."
+                );
+              }
+
+              status(
+                data.phase,
+                String(data.message || "").slice(0, 500)
+              );
+
+              return;
+            }
+
+            if (data.type === "RESULT") {
+              const result = data.data;
+
+              if (
+                !result ||
+                result.language !== "php" ||
+                typeof result.success !== "boolean" ||
+                typeof result.output !== "string" ||
+                result.output.length > 10000
+              ) {
+                fail("Invalid PHP runtime response.");
+                return;
+              }
+
+              finish({
+                type: "RESULT",
+                data: result
+              });
+
+              return;
+            }
+
+            if (data.type === "ERROR") {
+              fail(
+                data.message ||
+                "PHP runtime initialization failed."
+              );
+            }
+          };
+
+          worker.onerror = (event) => {
+            fail(
+              event.message ||
+              "PHP Web Worker failed to start."
+            );
+          };
+
+          worker.onmessageerror = () => {
+            fail("Invalid PHP worker message.");
+          };
+
+          status(
+            "INITIALIZING",
+            "Sending fixed PHP test code..."
+          );
+
+          worker.postMessage({
+            type: "EXECUTE",
+            language: "php",
+            code: TEST_CODE
+          });
+
+        } catch (error) {
+          fail(
+            error.message ||
+            "Unable to initialize PHP sandbox."
+          );
+        }
+      });
+
+      window.addEventListener(
+        "securitypolicyviolation",
+        (event) => {
+          status(
+            "DIAGNOSTIC",
+            "CSP restriction: " +
+            event.violatedDirective
+          );
+        }
       );
+
+      window.addEventListener(
+        "pagehide",
+        cleanup
+      );
+
+      send({
+        type: "READY",
+        language: "php"
+      });
     })();
   </script>
 </body>
