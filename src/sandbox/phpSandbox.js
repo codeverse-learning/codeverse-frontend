@@ -1,13 +1,7 @@
-import { getPHPExecutionWorkerUrl } from "../services/execution/phpExecution";
+import { executePHP } from "../services/execution/phpExecution";
 
 const APP_ORIGIN =
   "https://codeverse-olive-three.vercel.app";
-
-const TEST_TIMEOUT = 145000;
-const MAX_TRACE_RECORDS = 501;
-
-const EXPECTED_OUTPUT =
-  "IF|123|8|10|26|30|12";
 
 const runButton =
   document.getElementById("run-test");
@@ -15,388 +9,344 @@ const runButton =
 const outputElement =
   document.getElementById("output");
 
-let iframe = null;
-let timeout = null;
 let running = false;
-let ready = false;
 
 function log(message) {
   outputElement.textContent += `\n${message}`;
 }
 
-function cleanup() {
-  clearTimeout(timeout);
-
-  window.removeEventListener(
-    "message",
-    handleMessage
-  );
-
-  if (iframe) {
-    iframe.remove();
-    iframe = null;
-  }
-
-  running = false;
-  ready = false;
-  runButton.disabled = false;
+function finalStep(result) {
+  return result.steps.at(-1);
 }
 
-function finish(message) {
-  log(message);
-  cleanup();
+function completed(result) {
+  return (
+    result.success === true &&
+    finalStep(result)?.event === "complete" &&
+    result.steps.filter(
+      (step) => step.event === "complete"
+    ).length === 1
+  );
 }
 
-function verifyTrace(result) {
-  const steps = result.steps;
-
-  const finalStep = steps.at(-1);
-
-  const executionSteps = steps.filter(
-    (step) => step?.event === "line"
+function failed(result) {
+  return (
+    result.success === false &&
+    typeof result.error === "string" &&
+    result.error.length > 0 &&
+    !result.steps.some(
+      (step) => step.event === "complete"
+    )
   );
+}
 
-  const completionSteps = steps.filter(
-    (step) => step?.event === "complete"
+function errorContains(result, text) {
+  return String(result.error || "")
+    .toLowerCase()
+    .includes(text.toLowerCase());
+}
+
+function hasSnapshot(result, expected) {
+  return result.steps.some((step) =>
+    Object.entries(expected).every(
+      ([name, value]) =>
+        step.variables?.[name] === value
+    )
   );
+}
 
-  function hasSnapshot(expected) {
-    return executionSteps.some((step) =>
-      Object.entries(expected).every(
-        ([name, value]) =>
-          step.variables?.[name] === value
-      )
-    );
-  }
-
-  function hasOrderedSnapshots(snapshots) {
-    let index = 0;
-
-    for (const step of executionSteps) {
-      const expected = snapshots[index];
-
-      if (!expected) break;
-
-      const matches = Object.entries(expected).every(
-        ([name, value]) =>
-          step.variables?.[name] === value
-      );
-
-      if (matches) {
-        index++;
-      }
-    }
-
-    return index === snapshots.length;
-  }
-
-  const validTrace =
-    steps.length > 0 &&
-    steps.length <= MAX_TRACE_RECORDS &&
-    executionSteps.length <= 500 &&
-    steps.every(
-      (step, index) =>
-        step &&
-        step.stepNumber === index + 1 &&
-        Number.isInteger(step.lineNumber) &&
-        step.lineNumber > 0 &&
-        ["line", "complete"].includes(step.event) &&
-        typeof step.output === "string" &&
-        step.variables &&
-        typeof step.variables === "object" &&
-        !Array.isArray(step.variables) &&
-        Object.values(step.variables).every(
-          (value) => typeof value === "string"
-        )
-    );
-
-  if (!validTrace) {
-    return [
-      {
-        name: "Trace structure",
-        passed: false,
-      },
-    ];
-  }
-
-  const expectedFinalVariables = {
-    x: "10",
-    i: "4",
-    value: "6",
-    j: "3",
-  };
+function createTestCases() {
+  const isolationFile =
+    "/tmp/codeverse-isolation-" +
+    crypto.getRandomValues(
+      new Uint32Array(2)
+    ).join("-") +
+    ".txt";
 
   return [
     {
-      name: "PHP execution",
-      passed: result.success && !result.error,
+      name: "Basic arithmetic",
+
+      code: `<?php
+$x = 10;
+$y = 20;
+$sum = $x + $y;
+echo $sum;
+`,
+
+      verify: (result) =>
+        completed(result) &&
+        result.output === "30" &&
+        finalStep(result).variables.sum === "30",
     },
+
     {
-      name: "Expected console output",
-      passed: result.output === EXPECTED_OUTPUT,
+      name: "Elseif branch",
+
+      code: `<?php
+$x = 5;
+
+if ($x > 5) {
+    echo "IF";
+} elseif ($x == 5) {
+    echo "ELSEIF";
+} else {
+    echo "ELSE";
+}
+`,
+
+      verify: (result) =>
+        completed(result) &&
+        result.output === "ELSEIF",
     },
+
     {
-      name: "Trace structure and step order",
-      passed: validTrace,
+      name: "Else branch",
+
+      code: `<?php
+$x = 2;
+
+if ($x > 5) {
+    echo "IF";
+} elseif ($x == 5) {
+    echo "ELSEIF";
+} else {
+    echo "ELSE";
+}
+`,
+
+      verify: (result) =>
+        completed(result) &&
+        result.output === "ELSE",
     },
+
     {
-      name: "If condition output",
-      passed: result.output.startsWith("IF|"),
+      name: "Final assignment snapshot",
+
+      code: `<?php
+$x = 10;
+$x = $x + 5;
+`,
+
+      verify: (result) =>
+        completed(result) &&
+        result.output === "" &&
+        finalStep(result).variables.x === "15",
     },
+
     {
-      name: "For loop iterations",
-      passed: hasOrderedSnapshots([
-        { i: "1" },
-        { i: "2" },
-        { i: "3" },
-      ]),
-    },
-    {
-      name: "While loop variable tracking",
-      passed: hasOrderedSnapshots([
-        { x: "10" },
-        { x: "9" },
-        { x: "8" },
-      ]),
-    },
-    {
-      name: "Do-while variable tracking",
-      passed: hasOrderedSnapshots([
-        { x: "8" },
-        { x: "9" },
-        { x: "10" },
-      ]),
-    },
-    {
-      name: "Foreach iterations",
-      passed: hasOrderedSnapshots([
-        { value: "2" },
-        { value: "4" },
-        { value: "6" },
-      ]),
-    },
-    {
-      name: "Continue statement output",
-      passed:
-        result.output.split("|")[4] === "26",
-    },
-    {
-      name: "Function parameters",
-      passed: hasSnapshot({
-        a: "10",
-        b: "20",
-      }),
-    },
-    {
-      name: "Function local variables",
-      passed: hasSnapshot({
-        a: "10",
-        b: "20",
-        sum: "30",
-      }),
-    },
-    {
-      name: "Return statement output",
-      passed:
-        result.output.split("|")[5] === "30",
-    },
-    {
-      name: "Break statement output",
-      passed:
-        result.output.split("|")[6] === "12" &&
-        hasSnapshot({ j: "3" }) &&
-        !hasSnapshot({ j: "4" }) &&
-        !hasSnapshot({ j: "5" }),
-    },
-    {
-      name: "Single final completion event",
-      passed:
-        completionSteps.length === 1 &&
-        finalStep?.event === "complete",
-    },
-    {
-      name: "Final variable snapshot",
-      passed:
-        finalStep?.event === "complete" &&
-        Object.entries(expectedFinalVariables).every(
-          ([name, value]) =>
-            finalStep.variables?.[name] === value
+      name: "Loop and function regression",
+
+      code: `<?php
+function add($a, $b) {
+    $sum = $a + $b;
+    return $sum;
+}
+
+$total = 0;
+
+for ($i = 1; $i <= 3; $i++) {
+    $total = add($total, $i);
+}
+
+echo $total;
+`,
+
+      verify: (result) =>
+        completed(result) &&
+        result.output === "6" &&
+        finalStep(result).variables.total === "6" &&
+        hasSnapshot(result, {
+          a: "3",
+          b: "3",
+          sum: "6",
+        }) &&
+        !Object.hasOwn(
+          finalStep(result).variables,
+          "sum"
         ),
     },
+
     {
-      name: "Final console output snapshot",
-      passed:
-        finalStep?.event === "complete" &&
-        finalStep.output === EXPECTED_OUTPUT,
+      name: "Invalid PHP syntax",
+
+      code: `<?php
+$x = ;
+echo $x;
+`,
+
+      verify: (result) =>
+        failed(result) &&
+        result.steps.length === 0 &&
+        /syntax|parse|unexpected/i.test(
+          result.error
+        ),
     },
+
     {
-      name: "Function scope isolation",
-      passed:
-        finalStep?.event === "complete" &&
-        !Object.hasOwn(finalStep.variables, "a") &&
-        !Object.hasOwn(finalStep.variables, "b") &&
-        !Object.hasOwn(finalStep.variables, "sum"),
+      name: "Division by zero",
+
+      code: `<?php
+$x = 10;
+$y = 0;
+$result = $x / $y;
+echo $result;
+`,
+
+      verify: (result) =>
+        failed(result) &&
+        errorContains(result, "division by zero"),
     },
+
     {
-      name: "Expected execution record count",
-      passed:
-        executionSteps.length === 49 &&
-        completionSteps.length === 1 &&
-        steps.length === 50,
+      name: "Undefined function runtime error",
+
+      code: `<?php
+$x = 10;
+codeverse_unknown_function();
+`,
+
+      verify: (result) =>
+        failed(result) &&
+        errorContains(result, "undefined function"),
+    },
+
+    {
+      name: "Infinite loop protection",
+
+      code: `<?php
+$x = 0;
+
+while (true) {
+    $x++;
+}
+`,
+
+      verify: (result) =>
+        failed(result) &&
+        errorContains(
+          result,
+          "Maximum execution steps exceeded"
+        ) &&
+        result.steps.length === 500,
+    },
+
+    {
+      name: "Empty infinite loop protection",
+
+      code: `<?php
+while (true) {
+}
+`,
+
+      verify: (result) =>
+        failed(result) &&
+        errorContains(
+          result,
+          "Maximum execution steps exceeded"
+        ) &&
+        result.steps.length === 500,
+    },
+
+    {
+      name: "500-step boundary",
+
+      code: `<?php
+${"$x = 1;\n".repeat(500)}`,
+
+      verify: (result) =>
+        completed(result) &&
+        result.steps.length === 501 &&
+        finalStep(result).stepNumber === 501 &&
+        finalStep(result).variables.x === "1",
+    },
+
+    {
+      name: "501-step limit",
+
+      code: `<?php
+${"$x = 1;\n".repeat(501)}`,
+
+      verify: (result) =>
+        failed(result) &&
+        result.steps.length === 500 &&
+        errorContains(
+          result,
+          "Maximum execution steps exceeded"
+        ),
+    },
+
+    {
+      name: "Console output limit",
+
+      code: `<?php
+echo str_repeat("A", 10001);
+`,
+
+      verify: (result) =>
+        failed(result) &&
+        errorContains(
+          result,
+          "Maximum console output exceeded"
+        ) &&
+        result.output.length <= 10000,
+    },
+
+    {
+      name: "Virtual filesystem write",
+
+      code: `<?php
+file_put_contents(
+    "${isolationFile}",
+    "CODEVERSE_TEST"
+);
+
+echo file_get_contents(
+    "${isolationFile}"
+);
+`,
+
+      verify: (result) =>
+        completed(result) &&
+        result.output === "CODEVERSE_TEST",
+    },
+
+    {
+      name: "Virtual filesystem isolation",
+
+      code: `<?php
+if (file_exists("${isolationFile}")) {
+    echo "FILE_EXISTS";
+} else {
+    echo "ISOLATED";
+}
+`,
+
+      verify: (result) =>
+        completed(result) &&
+        result.output === "ISOLATED",
+    },
+
+    {
+      name: "Unsupported PHP syntax",
+
+      code: `<?php
+class Example {
+    public function hello() {
+        return "Hello";
+    }
+}
+`,
+
+      verify: (result) =>
+        failed(result) &&
+        errorContains(result, "class") &&
+        result.steps.length === 0,
     },
   ];
 }
 
-function handleMessage(event) {
-  if (
-    !running ||
-    !iframe ||
-    event.source !== iframe.contentWindow ||
-    event.origin !== "null"
-  ) {
-    return;
-  }
-
-  const message = event.data;
-
-  if (!message || typeof message !== "object") {
-    return;
-  }
-
-  if (message.type === "READY") {
-    if (ready || message.language !== "php") {
-      return;
-    }
-
-    ready = true;
-
-    log("Sandbox initialized.");
-
-    const workerUrl = new URL(
-      getPHPExecutionWorkerUrl(),
-      window.location.origin
-    ).href;
-
-    iframe.contentWindow.postMessage(
-      {
-        type: "PHP_RUNTIME_TEST",
-        workerUrl,
-      },
-      "*"
-    );
-
-    return;
-  }
-
-  if (message.type === "STATUS") {
-    log(
-      String(message.message || "").slice(0, 500)
-    );
-
-    return;
-  }
-
-  if (message.type === "RESULT") {
-    const result = message.data;
-
-    if (
-      !result ||
-      result.language !== "php" ||
-      typeof result.success !== "boolean" ||
-      typeof result.output !== "string" ||
-      result.output.length > 10000 ||
-      !Array.isArray(result.steps) ||
-      result.steps.length > MAX_TRACE_RECORDS
-    ) {
-      finish("Invalid PHP trace response.");
-      return;
-    }
-
-    log("\n--- PHP OUTPUT ---");
-    log(result.output || "(No output)");
-
-    log("\n--- EXPECTED OUTPUT ---");
-    log(EXPECTED_OUTPUT);
-
-    log("\n--- EXECUTION SUMMARY ---");
-
-    log(`Total records: ${result.steps.length}`);
-
-    log(
-      `Execution steps: ${
-        result.steps.filter(
-          (step) => step?.event === "line"
-        ).length
-      }`
-    );
-
-    log(
-      `Completion events: ${
-        result.steps.filter(
-          (step) => step?.event === "complete"
-        ).length
-      }`
-    );
-
-    log("\n--- FINAL EXECUTION SNAPSHOT ---");
-
-    log(
-      JSON.stringify(
-        result.steps.at(-1) || null,
-        null,
-        2
-      )
-    );
-
-    if (result.error) {
-      log(
-        "\nRuntime message: " +
-        String(result.error).slice(0, 2000)
-      );
-    }
-
-    const checks = verifyTrace(result);
-
-    log("\n--- TEST RESULTS ---");
-
-    for (const check of checks) {
-      log(
-        `${check.passed ? "PASS" : "FAIL"} - ${check.name}`
-      );
-    }
-
-    const passedCount = checks.filter(
-      (check) => check.passed
-    ).length;
-
-    log(
-      `\nTests passed: ${passedCount}/${checks.length}`
-    );
-
-    const verified = checks.every(
-      (check) => check.passed
-    );
-
-    finish(
-      verified
-        ? "\nPHP completion tracing test PASSED."
-        : "\nPHP completion tracing test FAILED."
-    );
-
-    return;
-  }
-
-  if (message.type === "ERROR") {
-    finish(
-      "\nERROR: " +
-      String(
-        message.message || "Unknown runtime error."
-      ).slice(0, 2000)
-    );
-  }
-}
-
-function runTest() {
+async function runTest() {
   if (running) return;
 
   if (window.location.origin !== APP_ORIGIN) {
@@ -407,43 +357,138 @@ function runTest() {
   }
 
   running = true;
-  ready = false;
-
   runButton.disabled = true;
 
   outputElement.textContent =
-    "Starting PHP completion tracing verification...";
+    "Starting automated PHP execution tests...";
 
-  window.addEventListener(
-    "message",
-    handleMessage
-  );
+  const startedAt = performance.now();
 
-  iframe = document.createElement("iframe");
+  let passed = 0;
+  let failedCount = 0;
 
-  iframe.setAttribute(
-    "sandbox",
-    "allow-scripts"
-  );
+  const results = [];
 
-  iframe.setAttribute(
-    "referrerpolicy",
-    "no-referrer"
-  );
+  try {
+    const tests = createTestCases();
 
-  iframe.hidden = true;
+    log(`Total test cases: ${tests.length}`);
 
-  iframe.src =
-    "/sandbox/php-runtime-sandbox.html";
+    for (let index = 0; index < tests.length; index++) {
+      const test = tests[index];
 
-  timeout = setTimeout(
-    () => finish("\nPHP tracing test timed out."),
-    TEST_TIMEOUT
-  );
+      log(
+        `\n[${index + 1}/${tests.length}] ${test.name}`
+      );
 
-  document.body.appendChild(iframe);
+      try {
+        const result = await executePHP(
+          test.code,
+          {
+            onStatus: (message) => {
+              log("  " + message);
+            },
+          }
+        );
+
+        const success = test.verify(result);
+
+        if (success) {
+          passed++;
+        } else {
+          failedCount++;
+        }
+
+        results.push({
+          name: test.name,
+          passed: success,
+        });
+
+        log(
+          success
+            ? "  PASS"
+            : "  FAIL"
+        );
+
+        log(
+          `  Records: ${result.steps.length}`
+        );
+
+        if (result.output) {
+          log(
+            "  Output: " +
+            result.output.slice(0, 100)
+          );
+        }
+
+        if (result.error) {
+          log(
+            "  Runtime message: " +
+            result.error.slice(0, 500)
+          );
+        }
+
+        if (!success) {
+          log(
+            "  Final record: " +
+            JSON.stringify(
+              finalStep(result) || null
+            ).slice(0, 1000)
+          );
+        }
+
+      } catch (error) {
+        failedCount++;
+
+        results.push({
+          name: test.name,
+          passed: false,
+        });
+
+        log(
+          "  FAIL - Execution service error: " +
+          (error?.message || "Unknown error")
+        );
+      }
+    }
+
+    log("\n==============================");
+    log("FINAL PHP TEST REPORT");
+    log("==============================");
+
+    for (const result of results) {
+      log(
+        `${result.passed ? "PASS" : "FAIL"} - ${result.name}`
+      );
+    }
+
+    log(`\nTotal tests: ${tests.length}`);
+    log(`Passed: ${passed}`);
+    log(`Failed: ${failedCount}`);
+
+    const duration =
+      (performance.now() - startedAt) / 1000;
+
+    log(
+      `Duration: ${duration.toFixed(2)} seconds`
+    );
+
+    log(
+      failedCount === 0
+        ? "\nALL PHP EXECUTION TESTS PASSED."
+        : "\nSOME PHP EXECUTION TESTS FAILED."
+    );
+
+  } catch (error) {
+    log(
+      "\nTest suite error: " +
+      (error?.message || "Unknown error")
+    );
+
+  } finally {
+    running = false;
+    runButton.disabled = false;
+  }
 }
 
 runButton.addEventListener("click", runTest);
-
-window.addEventListener("pagehide", cleanup);

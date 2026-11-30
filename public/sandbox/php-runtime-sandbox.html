@@ -10,8 +10,7 @@
       default-src 'none';
       script-src 'unsafe-inline' 'wasm-unsafe-eval';
       worker-src blob:;
-      connect-src
-        https://codeverse-olive-three.vercel.app/assets/;
+      connect-src https://codeverse-olive-three.vercel.app/assets/;
       object-src 'none';
       base-uri 'none';
       form-action 'none';
@@ -33,63 +32,9 @@
       const MAX_INITIALIZATION_TIME = 120000;
       const MAX_EXECUTION_TIME = 15000;
       const MAX_WORKER_LENGTH = 2000000;
+      const MAX_CODE_LENGTH = 10000;
+      const MAX_TRACE_RECORDS = 501;
 
-     const TEST_CODE = `<?php
-      $x = 10;
-
-      if ($x > 5) {
-          echo "IF|";
-      } elseif ($x == 5) {
-          echo "ELSEIF|";
-      } else {
-          echo "ELSE|";
-      }
-
-      for ($i = 1; $i <= 3; $i++) {
-          echo $i;
-      }
-
-      echo "|";
-
-      while ($x > 8) {
-          $x--;
-      }
-
-      echo $x . "|";
-
-      do {
-          $x++;
-      } while ($x < 10);
-
-      echo $x . "|";
-
-      foreach ([2, 4, 6] as $value) {
-          if ($value == 4) {
-              continue;
-          }
-
-          echo $value;
-      }
-
-      echo "|";
-
-      function add($a, $b) {
-          $sum = $a + $b;
-          return $sum;
-      }
-
-      echo add(10, 20);
-
-      echo "|";
-
-      for ($j = 1; $j <= 5; $j++) {
-          if ($j == 3) {
-              break;
-          }
-
-          echo $j;
-      }
-      `;
       const parentWindow = window.parent;
 
       if (parentWindow === window) return;
@@ -104,7 +49,10 @@
       let executing = false;
 
       function send(message) {
-        parentWindow.postMessage(message, APP_ORIGIN);
+        parentWindow.postMessage(
+          message,
+          APP_ORIGIN
+        );
       }
 
       function status(phase, message) {
@@ -160,10 +108,18 @@
       }
 
       function validateWorkerUrl(value) {
+        if (typeof value !== "string") {
+          return null;
+        }
+
         try {
           const url = new URL(value);
 
-          if (url.origin !== APP_ORIGIN) {
+          if (
+            url.origin !== APP_ORIGIN ||
+            url.username ||
+            url.password
+          ) {
             return null;
           }
 
@@ -199,16 +155,34 @@
 
         if (
           !message ||
-          message.type !== "PHP_RUNTIME_TEST"
+          message.type !== "EXECUTE" ||
+          message.language !== "php"
         ) {
           return;
         }
 
         started = true;
 
+        const code = message.code;
+
+        if (
+          typeof code !== "string" ||
+          !code.trim()
+        ) {
+          fail("PHP code cannot be empty.");
+          return;
+        }
+
+        if (code.length > MAX_CODE_LENGTH) {
+          fail(
+            "PHP code cannot exceed 10,000 characters."
+          );
+          return;
+        }
+
         status(
           "INITIALIZING",
-          "PHP runtime test request received."
+          "PHP execution request received."
         );
 
         const workerUrl = validateWorkerUrl(
@@ -257,7 +231,9 @@
             workerSource.length > MAX_WORKER_LENGTH ||
             workerSource.trimStart().startsWith("<")
           ) {
-            throw new Error("Invalid PHP worker bundle.");
+            throw new Error(
+              "Invalid PHP worker bundle."
+            );
           }
 
           status(
@@ -265,7 +241,6 @@
             "PHP worker bundle downloaded."
           );
 
-          // Convert generated WASM paths to absolute URLs.
           workerSource = workerSource.replace(
             /\/assets\/[a-zA-Z0-9_-]+\.wasm\b/g,
             (path) => APP_ORIGIN + path
@@ -273,7 +248,7 @@
 
           status(
             "INITIALIZING",
-            "Creating isolated Classic Blob Worker..."
+            "Creating isolated PHP Web Worker..."
           );
 
           const blob = new Blob(
@@ -325,7 +300,9 @@
                 result.language !== "php" ||
                 typeof result.success !== "boolean" ||
                 typeof result.output !== "string" ||
-                result.output.length > 10000
+                result.output.length > 10000 ||
+                !Array.isArray(result.steps) ||
+                result.steps.length > MAX_TRACE_RECORDS
               ) {
                 fail("Invalid PHP runtime response.");
                 return;
@@ -362,13 +339,13 @@
 
           status(
             "INITIALIZING",
-            "Sending fixed PHP test code..."
+            "Sending PHP source code..."
           );
 
           worker.postMessage({
             type: "EXECUTE",
             language: "php",
-            code: TEST_CODE
+            code
           });
 
         } catch (error) {
