@@ -9,14 +9,15 @@ function phpWasmAssetPlugin() {
     enforce: "pre",
 
     async resolveId(source, importer) {
-      if (!importer) {
-        return null;
-      }
+      if (!importer) return null;
 
-      const normalizedImporter = importer.replace(/\\/g, "/");
+      const normalizedImporter =
+        importer.replace(/\\/g, "/");
 
       if (
-        normalizedImporter.includes("/node_modules/@php-wasm/") &&
+        normalizedImporter.includes(
+          "/node_modules/@php-wasm/"
+        ) &&
         /\.(wasm|dat|data)$/.test(source)
       ) {
         return this.resolve(
@@ -31,9 +32,41 @@ function phpWasmAssetPlugin() {
   };
 }
 
+function phpParserBrowserPlugin() {
+  return {
+    name: "codeverse-php-parser-browser",
+    enforce: "pre",
+
+    transform(code, id) {
+      const normalizedId = id.replace(/\\/g, "/");
+
+      if (
+        !normalizedId.includes(
+          "/node_modules/php-parser/"
+        )
+      ) {
+        return null;
+      }
+
+      if (!/\bprocess\.arch\b/.test(code)) {
+        return null;
+      }
+
+      return {
+        code: code.replace(
+          /\bprocess\.arch\b/g,
+          '"x64"'
+        ),
+        map: null,
+      };
+    },
+  };
+}
+
 export default defineConfig({
   plugins: [
     phpWasmAssetPlugin(),
+    phpParserBrowserPlugin(),
     react(),
     tailwindcss(),
   ],
@@ -43,6 +76,7 @@ export default defineConfig({
 
     plugins: () => [
       phpWasmAssetPlugin(),
+      phpParserBrowserPlugin(),
     ],
   },
 
@@ -55,7 +89,10 @@ export default defineConfig({
   build: {
     rolldownOptions: {
       input: {
-        main: resolve(import.meta.dirname, "index.html"),
+        main: resolve(
+          import.meta.dirname,
+          "index.html"
+        ),
 
         phpSandbox: resolve(
           import.meta.dirname,

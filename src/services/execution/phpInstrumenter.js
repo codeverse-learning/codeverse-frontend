@@ -1,4 +1,4 @@
-import Parser from "php-parser";
+import Parser from "php-parser/dist/php-parser.js";
 import MagicString from "magic-string";
 
 const MAX_CODE_LENGTH = 10000;
