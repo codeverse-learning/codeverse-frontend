@@ -1,14 +1,15 @@
-import {
-  getPHPExecutionWorkerUrl,
-} from "../services/execution/phpExecution";
+import { getPHPExecutionWorkerUrl } from "../services/execution/phpExecution";
 
 const APP_ORIGIN =
   "https://codeverse-olive-three.vercel.app";
 
 const TEST_TIMEOUT = 145000;
 
-const runButton = document.getElementById("run-test");
-const outputElement = document.getElementById("output");
+const runButton =
+  document.getElementById("run-test");
+
+const outputElement =
+  document.getElementById("output");
 
 let iframe = null;
 let timeout = null;
@@ -99,14 +100,23 @@ function handleMessage(event) {
       result.language !== "php" ||
       typeof result.success !== "boolean" ||
       typeof result.output !== "string" ||
-      result.output.length > 10000
+      result.output.length > 10000 ||
+      !Array.isArray(result.steps) ||
+      result.steps.length > 500
     ) {
-      finish("Invalid PHP runtime response.");
+      finish("Invalid PHP trace response.");
       return;
     }
 
     log("\n--- PHP OUTPUT ---");
+
     log(result.output || "(No output)");
+
+    log("\n--- EXECUTION TRACE ---");
+
+    log(JSON.stringify(result.steps, null, 2));
+
+    log(`\nTotal steps: ${result.steps.length}`);
 
     if (result.error) {
       log(
@@ -115,16 +125,51 @@ function handleMessage(event) {
       );
     }
 
+    const expected = [
+      { line: 2, variables: {} },
+      { line: 3, variables: { x: "10" } },
+      {
+        line: 4,
+        variables: { x: "10", y: "20" },
+      },
+      {
+        line: 5,
+        variables: {
+          x: "10",
+          y: "20",
+          sum: "30",
+        },
+      },
+    ];
+
+    const traceVerified =
+      result.steps.length === expected.length &&
+      expected.every((item, index) => {
+        const step = result.steps[index];
+
+        return (
+          step &&
+          step.stepNumber === index + 1 &&
+          step.lineNumber === item.line &&
+          step.variables &&
+          typeof step.variables === "object" &&
+          Object.entries(item.variables).every(
+            ([name, value]) =>
+              step.variables[name] === value
+          )
+        );
+      });
+
     const verified =
       result.success &&
-      /^CODEVERSE PHP Runtime: 8\.4\.\d+/.test(
-        result.output.trim()
-      );
+      !result.error &&
+      result.output.trim() === "30" &&
+      traceVerified;
 
     finish(
       verified
-        ? "\nPHP runtime test PASSED."
-        : "\nPHP runtime test FAILED."
+        ? "\nPHP tracing test PASSED."
+        : "\nPHP tracing test FAILED."
     );
 
     return;
@@ -152,10 +197,11 @@ function runTest() {
 
   running = true;
   ready = false;
+
   runButton.disabled = true;
 
   outputElement.textContent =
-    "Starting PHP runtime verification...";
+    "Starting PHP tracing verification...";
 
   window.addEventListener(
     "message",
@@ -179,9 +225,10 @@ function runTest() {
   iframe.src =
     "/sandbox/php-runtime-sandbox.html";
 
-  timeout = setTimeout(() => {
-    finish("\nPHP runtime test timed out.");
-  }, TEST_TIMEOUT);
+  timeout = setTimeout(
+    () => finish("\nPHP tracing test timed out."),
+    TEST_TIMEOUT
+  );
 
   document.body.appendChild(iframe);
 }

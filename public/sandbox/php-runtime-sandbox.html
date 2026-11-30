@@ -34,9 +34,12 @@
       const MAX_EXECUTION_TIME = 15000;
       const MAX_WORKER_LENGTH = 2000000;
 
-      const TEST_CODE =
-        '<?php echo "CODEVERSE PHP Runtime: " . PHP_VERSION;';
-
+      const TEST_CODE = `<?php
+        $x = 10;
+        $y = 20;
+        $sum = $x + $y;
+        echo $sum;
+        `;
       const parentWindow = window.parent;
 
       if (parentWindow === window) return;
