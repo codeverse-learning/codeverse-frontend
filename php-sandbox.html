@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+
+  <meta
+    name="viewport"
+    content="width=device-width, initial-scale=1.0"
+  />
+
+  <meta name="referrer" content="no-referrer" />
+
+  <title>CODEVERSE PHP Runtime Test</title>
+
+  <style>
+    body {
+      background: #09090f;
+      color: #ffffff;
+      font-family: Arial, sans-serif;
+      padding: 32px;
+    }
+
+    h1 {
+      color: #a78bfa;
+    }
+
+    button {
+      background: #7c3aed;
+      color: white;
+      border: none;
+      border-radius: 8px;
+      padding: 12px 24px;
+      cursor: pointer;
+      font-size: 15px;
+    }
+
+    button:disabled {
+      opacity: 0.5;
+      cursor: not-allowed;
+    }
+
+    pre {
+      background: #151521;
+      border: 1px solid #303044;
+      border-radius: 12px;
+      padding: 20px;
+      min-height: 120px;
+      white-space: pre-wrap;
+      overflow-wrap: anywhere;
+    }
+  </style>
+</head>
+
+<body>
+  <h1>CODEVERSE PHP Runtime Test</h1>
+
+  <p>PHP 8.4 WebAssembly runtime verification.</p>
+
+  <button id="run-test">
+    Run PHP Runtime Test
+  </button>
+
+  <pre id="output">Ready to test.</pre>
+
+  <script
+    type="module"
+    src="/src/sandbox/phpSandbox.js"
+  ></script>
+</body>
+</html>

@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+
+  <meta name="referrer" content="no-referrer" />
+
+  <meta
+    http-equiv="Content-Security-Policy"
+    content="
+      default-src 'none';
+      script-src 'unsafe-inline'
+        'wasm-unsafe-eval'
+        https://codeverse-olive-three.vercel.app/assets/;
+      worker-src blob:;
+      connect-src
+        https://codeverse-olive-three.vercel.app/assets/;
+      object-src 'none';
+      base-uri 'none';
+      form-action 'none';
+      frame-src 'none';
+    "
+  />
+
+  <title>CODEVERSE PHP Runtime Sandbox</title>
+</head>
+
+<body>
+  <script>
+    (() => {
+      "use strict";
+
+      const parentWindow = window.parent;
+
+      if (parentWindow === window) {
+        return;
+      }
+
+      parentWindow.postMessage(
+        {
+          type: "READY",
+          language: "php"
+        },
+        "*"
+      );
+    })();
+  </script>
+</body>
+</html>
