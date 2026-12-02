@@ -1,5 +1,202 @@
-<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>CODEVERSE Java isolation probe</title><style>body{background:#101222;color:#e7e8ff;font:16px system-ui;max-width:850px;margin:50px auto;padding:20px}button{background:#7655db;color:white;border:0;padding:12px 20px;border-radius:8px}pre{white-space:pre-wrap;background:#191c30;padding:20px;border-radius:8px}</style><h1>Java Sandbox Compatibility Test</h1><p>Fixed runtime probe only. No user code is accepted.</p><button id="run">Run Java Security Test</button><pre id="output">Ready.</pre><script>
-const button=document.getElementById('run'),out=document.getElementById('output');
-button.onclick=()=>{button.disabled=true;out.textContent='Starting sandbox probe...\n';const log=s=>out.textContent+=s+'\n';const frame=document.createElement('iframe');frame.setAttribute('sandbox','allow-scripts');frame.referrerPolicy='no-referrer';frame.hidden=true;let timer;const finish=()=>{clearTimeout(timer);window.removeEventListener('message',receive);frame.remove();button.disabled=false;};function receive(e){if(e.source!==frame.contentWindow||e.origin!=='null'||!e.data||e.data.probe!=='cv-java'||typeof e.data.text!=='string')return;log(e.data.text.slice(0,1000));if(e.data.done)finish();}window.addEventListener('message',receive);frame.srcdoc=`<!doctype html><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval' https://cjrtnc.leaningtech.com; connect-src https://cjrtnc.leaningtech.com; worker-src blob: https://cjrtnc.leaningtech.com; style-src 'unsafe-inline'; img-src data: https://cjrtnc.leaningtech.com; object-src 'none'; base-uri 'none'; form-action 'none'">
-<script>const send=(text,done=false)=>parent.postMessage({probe:'cv-java',text,done},'*');function denied(name,fn){try{fn();send('[FAIL] '+name+' accessible');}catch(e){send(e.name==='SecurityError'?'[PASS] '+name+' denied':'[INCONCLUSIVE] '+name+': '+e.name);}}send('[INFO] Sandbox script started');window.addEventListener('error',e=>send('[ERROR] '+(e.message||'Unknown script error')));window.addEventListener('unhandledrejection',e=>send('[REJECTION] '+String(e.reason)));denied('Parent DOM',()=>parent.document.body);denied('localStorage',()=>localStorage.getItem('cv-probe'));denied('sessionStorage',()=>sessionStorage.getItem('cv-probe'));denied('Cookies',()=>document.cookie);denied('IndexedDB',()=>indexedDB.open('cv-probe'));document.addEventListener('securitypolicyviolation',e=>send('[CSP] '+e.violatedDirective+' '+e.blockedURI));(async()=>{let stage='External fetch';try{await fetch('https://example.com/',{credentials:'omit',mode:'no-cors'});send('[FAIL] External fetch succeeded');}catch(e){send('[INFO] External fetch rejected; check CSP diagnostic');}stage='Loader';send('[INFO] Loading CheerpJ');const s=document.createElement('script');s.src='https://cjrtnc.leaningtech.com/5.0/loader.js';await new Promise((resolve,reject)=>{s.onload=resolve;s.onerror=()=>reject(new Error('Loader failed'));document.head.append(s);});send('[PASS] Loader loaded');stage='Runtime initialization';send('[INFO] '+stage);await cheerpjInit({version:21,status:'none'});send('[PASS] Runtime initialized');stage='Library initialization';send('[INFO] '+stage);const java=await cheerpjRunLibrary('');stage='Math class access';send('[INFO] '+stage);const math=await java.java.lang.Math;stage='Math invocation';send('[INFO] '+stage);const result=Number(await math.abs(-150));send(result===150?'[PASS] Fixed Java operation returned 150':'[FAIL] Unexpected Java result');send('[DONE] Compatibility probe finished; not a security audit.',true);}catch(e){send('[BLOCKED] Stage: '+stage+'; error: '+String(e?.message||e)+'; type: '+typeof e,true);}})();<\/script>`;timer=setTimeout(()=>{log('[TIMEOUT] Probe did not finish within 120 seconds. This is not a hard execution limit.');finish();},120000);document.body.append(frame);};
-</script></html>
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+
+    <meta
+        name="viewport"
+        content="width=device-width, initial-scale=1.0"
+    >
+
+    <meta name="referrer" content="no-referrer">
+
+    <title>CODEVERSE Java Security Test</title>
+
+    <style>
+        body {
+            background: #101222;
+            color: #e7e8ff;
+            font: 16px system-ui, sans-serif;
+            max-width: 850px;
+            margin: 50px auto;
+            padding: 20px;
+        }
+
+        h1 {
+            color: #ffffff;
+        }
+
+        p {
+            color: #b8b9d4;
+            line-height: 1.6;
+        }
+
+        button {
+            background: #7655db;
+            color: white;
+            border: none;
+            padding: 12px 20px;
+            border-radius: 8px;
+            cursor: pointer;
+            font-size: 15px;
+        }
+
+        button:hover {
+            background: #8969ed;
+        }
+
+        button:disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
+        }
+
+        pre {
+            white-space: pre-wrap;
+            overflow-wrap: anywhere;
+            background: #191c30;
+            padding: 20px;
+            border-radius: 8px;
+            line-height: 1.7;
+            min-height: 100px;
+        }
+    </style>
+</head>
+
+<body>
+
+    <h1>Java Sandbox Compatibility Test</h1>
+
+    <p>
+        Fixed runtime probe only.
+        No user code is accepted.
+    </p>
+
+    <button id="run" type="button">
+        Run Java Security Test
+    </button>
+
+    <pre id="output">Ready.</pre>
+
+    <script>
+        "use strict";
+
+        const button = document.getElementById("run");
+        const output = document.getElementById("output");
+
+        button.addEventListener("click", runSecurityTest);
+
+        function runSecurityTest() {
+            button.disabled = true;
+
+            output.textContent =
+                "Starting sandbox probe...\n";
+
+            const frame = document.createElement("iframe");
+
+            frame.setAttribute(
+                "sandbox",
+                "allow-scripts"
+            );
+
+            frame.referrerPolicy = "no-referrer";
+            frame.title = "Java sandbox probe";
+            frame.hidden = true;
+
+            let timer = null;
+            let finished = false;
+
+            function log(message) {
+                output.textContent +=
+                    String(message) + "\n";
+            }
+
+            function finish() {
+                if (finished) {
+                    return;
+                }
+
+                finished = true;
+
+                clearTimeout(timer);
+
+                window.removeEventListener(
+                    "message",
+                    receive
+                );
+
+                frame.remove();
+
+                button.disabled = false;
+            }
+
+            function receive(event) {
+                if (finished) {
+                    return;
+                }
+
+                if (
+                    event.source !== frame.contentWindow ||
+                    event.origin !== "null"
+                ) {
+                    return;
+                }
+
+                const data = event.data;
+
+                if (
+                    !data ||
+                    data.probe !== "cv-java" ||
+                    typeof data.text !== "string"
+                ) {
+                    return;
+                }
+
+                log(data.text.slice(0, 1000));
+
+                if (data.done === true) {
+                    finish();
+                }
+            }
+
+            window.addEventListener(
+                "message",
+                receive
+            );
+
+            frame.addEventListener("load", function () {
+                log(
+                    "[INFO] Sandbox document load event"
+                );
+            });
+
+            frame.addEventListener("error", function () {
+                log(
+                    "[ERROR] Sandbox document loading failed"
+                );
+
+                finish();
+            });
+
+            frame.src = "./java-security-probe.html";
+
+            timer = setTimeout(function () {
+                log(
+                    "[TIMEOUT] Probe did not finish " +
+                    "within 120 seconds."
+                );
+
+                log(
+                    "This is not a hard execution limit."
+                );
+
+                finish();
+
+            }, 120000);
+
+            document.body.appendChild(frame);
+        }
+    </script>
+
+</body>
+</html>
