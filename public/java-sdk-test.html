@@ -1,0 +1,190 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+
+    <meta name="viewport"
+          content="width=device-width, initial-scale=1.0">
+
+    <title>CODEVERSE Java Runtime Test</title>
+
+    <style>
+        body {
+            background: #09090f;
+            color: #ffffff;
+            font-family: Arial, sans-serif;
+            padding: 30px;
+            max-width: 850px;
+            margin: auto;
+        }
+
+        h1 {
+            color: #a78bfa;
+        }
+
+        p {
+            color: #a1a1aa;
+        }
+
+        button {
+            background: #7c3aed;
+            color: white;
+            border: none;
+            border-radius: 10px;
+            padding: 14px 24px;
+            font-size: 15px;
+            cursor: pointer;
+        }
+
+        button:disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
+        }
+
+        pre {
+            background: #11111b;
+            border: 1px solid #272736;
+            border-radius: 12px;
+            padding: 20px;
+            min-height: 250px;
+            color: #86efac;
+            white-space: pre-wrap;
+            overflow-wrap: anywhere;
+            line-height: 1.7;
+        }
+
+        a {
+            color: #a78bfa;
+        }
+    </style>
+</head>
+
+<body>
+
+    <h1>CODEVERSE Java Runtime Test</h1>
+
+    <p>
+        Java 21 browser runtime verification
+        using CheerpJ 5.0.
+    </p>
+
+    <button id="run-test">
+        Initialize Java Runtime
+    </button>
+
+    <pre id="output">Ready to initialize Java runtime...</pre>
+
+    <p>
+        Java runtime powered by
+        <a href="https://cheerpj.com/"
+           target="_blank"
+           rel="noopener noreferrer">
+            CheerpJ by Leaning Technologies
+        </a>
+    </p>
+
+    <script>
+        const button = document.getElementById("run-test");
+        const output = document.getElementById("output");
+
+        function log(message) {
+            output.textContent += message + "\n";
+        }
+
+        function loadRuntime() {
+            return new Promise((resolve, reject) => {
+                const script = document.createElement("script");
+
+                script.src =
+                    "https://cjrtnc.leaningtech.com/5.0/loader.js";
+
+                script.onload = resolve;
+
+                script.onerror = () => {
+                    reject(
+                        new Error("CheerpJ runtime download failed.")
+                    );
+                };
+
+                document.head.appendChild(script);
+            });
+        }
+
+        button.addEventListener("click", async () => {
+            button.disabled = true;
+
+            output.textContent = "";
+
+            const started = performance.now();
+
+            log("CODEVERSE Java Runtime Verification");
+            log("--------------------------------");
+
+            try {
+                log("Loading CheerpJ 5.0...");
+
+                await loadRuntime();
+
+                log("[PASS] CheerpJ loader loaded");
+
+                log("Initializing Java 21 runtime...");
+
+                await cheerpjInit({
+                    version: 21,
+                    status: "none"
+                });
+
+                log("[PASS] Java runtime initialized");
+
+                log("Loading Java standard library...");
+
+                const java = await cheerpjRunLibrary("");
+
+                log("[PASS] Java library loaded");
+
+                const System = await java.java.lang.System;
+
+                const version = await System.getProperty(
+                    "java.version"
+                );
+
+                log("Java version: " + version);
+
+                const MathClass = await java.java.lang.Math;
+
+                const result = await MathClass.abs(-150);
+
+                log("Math.abs(-150): " + result);
+
+                if (Number(result) !== 150) {
+                    throw new Error("Java arithmetic test failed.");
+                }
+
+                log("[PASS] Java method execution");
+
+                const elapsed = (
+                    (performance.now() - started) / 1000
+                ).toFixed(2);
+
+                log("--------------------------------");
+                log("JAVA RUNTIME INITIALIZATION SUCCESSFUL");
+                log("Elapsed time: " + elapsed + " seconds");
+
+            } catch (error) {
+                log("--------------------------------");
+
+                log("[FAIL] " + (
+                    error?.message || String(error)
+                ));
+
+                log("JAVA RUNTIME INITIALIZATION FAILED");
+
+                console.error(error);
+            }
+
+            button.textContent = "Reload page to test again";
+        });
+    </script>
+
+</body>
+</html>
