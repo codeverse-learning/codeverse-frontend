@@ -188,18 +188,21 @@ button.addEventListener("click", async()=>{
  for(let i=0;i<cases.length;i++){
  const [name,body,expected,key,value,extra="",errorExpected]=cases[i];let loader;
  try{
- const base="/str/cv"+i;const destination="/files/cv-advanced-"+Date.now()+"-"+i;
+ const mainPath="/str/Main"+i+".java";
+ const helperName="AutoProbe"+i;const helperPath="/str/"+helperName+".java";
+ const entryName="TraceEntry"+i;const entryPath="/str/"+entryName+".java";
+ const destination="/files/cv-advanced-"+Date.now()+"-"+i;
  const dir=await new File(destination);await dir.mkdirs();
  const source="public class Main {\n public static void main(String[] args){\n"+body+"\n }\n"+extra+"\n}";
- cheerpOSAddStringFile(base+"/Main.java",source);
- cheerpOSAddStringFile(base+"/AutoProbe.java",HELPER.replace("/str/Main.java",base+"/Main.java"));
- let c=await compileSource(java,base+"/AutoProbe.java",destination);if(c.exitCode!==0)throw new Error(c.stderr);
+ cheerpOSAddStringFile(mainPath,source);
+ cheerpOSAddStringFile(helperPath,HELPER.replace("/str/Main.java",mainPath).replace("public class AutoProbe", "public class "+helperName));
+ let c=await compileSource(java,helperPath,destination);if(c.exitCode!==0)throw new Error(c.stderr);
  loader=await URLClassLoader.newInstance([await (await dir.toURI()).toURL()]);
  async function invoke(clsName,methodName){const cls=await loader.loadClass(clsName);const m=await cls.getMethod(methodName,[]);const r=await m.invoke(null,[]);if(r==null)throw new Error("Null result: "+methodName);return String(r);}
- const instrumented=await invoke("AutoProbe","instrument");
- cheerpOSAddStringFile(base+"/TraceEntry.java",instrumented.replace("public class Main","class Main")+"\n"+RUNTIME);
- c=await compileSource(java,base+"/TraceEntry.java",destination);if(c.exitCode!==0)throw new Error(c.stderr);
- const r=JSON.parse(await invoke("TraceEntry","runTest"));
+ const instrumented=await invoke(helperName,"instrument");
+ cheerpOSAddStringFile(entryPath,instrumented.replace("public class Main","class Main")+"\n"+RUNTIME.replace("public class TraceEntry", "public class "+entryName));
+ c=await compileSource(java,entryPath,destination);if(c.exitCode!==0)throw new Error(c.stderr);
+ const r=JSON.parse(await invoke(entryName,"runTest"));
  if(r.success!==!errorExpected||r.output.replace(/\r/g,"")!==expected||!r.steps.length||r.steps.length>500)throw new Error("Unexpected result: "+JSON.stringify(r).slice(0,500));
  if(errorExpected&&!String(r.error).includes(errorExpected))throw new Error("Unexpected error: "+r.error);
  if(key&&!r.steps.some(s=>s.variables[key]===value))throw new Error("Missing snapshot: "+key);
