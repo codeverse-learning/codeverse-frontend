@@ -1,0 +1,226 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport"
+          content="width=device-width, initial-scale=1.0">
+
+    <title>CODEVERSE Java Automatic Trace Test</title>
+
+    <style>
+        body {
+            background: #09090f;
+            color: #ffffff;
+            font-family: Arial, sans-serif;
+            padding: 30px;
+            max-width: 900px;
+            margin: auto;
+        }
+
+        h1 {
+            color: #a78bfa;
+        }
+
+        p {
+            color: #a1a1aa;
+            line-height: 1.6;
+        }
+
+        button {
+            background: #7c3aed;
+            color: white;
+            border: none;
+            border-radius: 10px;
+            padding: 14px 24px;
+            font-size: 15px;
+            cursor: pointer;
+        }
+
+        button:disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
+        }
+
+        pre {
+            background: #11111b;
+            border: 1px solid #272736;
+            border-radius: 12px;
+            padding: 20px;
+            white-space: pre-wrap;
+            overflow-wrap: anywhere;
+            line-height: 1.7;
+        }
+
+        #source {
+            color: #c4b5fd;
+        }
+
+        #output {
+            color: #86efac;
+            min-height: 250px;
+        }
+
+        a {
+            color: #a78bfa;
+        }
+    </style>
+</head>
+
+<body>
+
+    <h1>CODEVERSE Java Automatic Trace Test</h1>
+
+    <p>
+        Automatic AST trace insertion and execution
+        using CheerpJ 5.0.
+    </p>
+
+    <h3>Java Source Code</h3>
+
+    <pre id="source"></pre>
+
+    <button id="run-test">
+        Run Java Automatic Trace Test
+    </button>
+
+    <h3>Verification Results</h3>
+
+    <pre id="output">Ready to inspect Java source...</pre>
+
+    <p>
+        Powered by
+        <a href="https://cheerpj.com/"
+           target="_blank"
+           rel="noopener noreferrer">
+            CheerpJ by Leaning Technologies
+        </a>
+    </p>
+
+    <script>
+const SOURCE = "public class Main {\n    public static void main(String[] args) {\n        int sum = 0;\n        for (int i = 1; i <= 3; i++) {\n            sum += i;\n            System.out.println(sum);\n        }\n    }\n}";
+const HELPER = "import java.net.URI;\nimport java.nio.file.*;\nimport java.util.*;\nimport javax.tools.*;\nimport com.sun.source.tree.*;\nimport com.sun.source.util.*;\npublic class AutoProbe {\n public static String instrument() throws Exception { return transform(Files.readString(Path.of(\"/str/Main.java\"))); }\n public static String transform(String source) throws Exception {\n  JavaCompiler compiler=ToolProvider.getSystemJavaCompiler();\n  DiagnosticCollector<JavaFileObject> diagnostics=new DiagnosticCollector<>();\n  JavaFileObject file=new SimpleJavaFileObject(URI.create(\"string:///Main.java\"),JavaFileObject.Kind.SOURCE){public CharSequence getCharContent(boolean ignore){return source;}};\n  TreeMap<Integer,String> edits=new TreeMap<>();\n  try(StandardJavaFileManager manager=compiler.getStandardFileManager(diagnostics,null,null)){\n   JavacTask task=(JavacTask)compiler.getTask(null,manager,diagnostics,List.of(\"-proc:none\"),null,List.of(file));\n   SourcePositions pos=Trees.instance(task).getSourcePositions();\n   for(CompilationUnitTree unit:task.parse()){\n    if(unit.getTypeDecls().size()!=1 || !(unit.getTypeDecls().get(0) instanceof ClassTree cls) || !cls.getSimpleName().contentEquals(\"Main\")) throw new IllegalArgumentException(\"Expected Main class\");\n    if(cls.getMembers().size()!=1 || !(cls.getMembers().get(0) instanceof MethodTree main) || !main.getName().contentEquals(\"main\")) throw new IllegalArgumentException(\"Prototype supports one main method\");\n    class Walker {\n     void block(BlockTree block, List<String> inherited){\n      List<String> vars=new ArrayList<>(inherited);\n      for(StatementTree st:block.getStatements()){\n       if(st instanceof ForLoopTree loop){\n        List<String> nested=new ArrayList<>(vars);\n        for(StatementTree init:loop.getInitializer()){\n         if(!(init instanceof VariableTree v) || !v.getType().toString().equals(\"int\") || v.getInitializer()==null) throw new IllegalArgumentException(\"Expected initialized int loop variable\");\n         nested.add(v.getName().toString());\n        }\n        if(!(loop.getStatement() instanceof BlockTree body)) throw new IllegalArgumentException(\"Loop needs braces\");\n        block(body,nested);\n        continue;\n       }\n       if(st instanceof VariableTree v){\n        if(!v.getType().toString().equals(\"int\") || v.getInitializer()==null) throw new IllegalArgumentException(\"Expected initialized int variable\");\n        vars.add(v.getName().toString());\n       }else if(!(st instanceof ExpressionStatementTree)) throw new IllegalArgumentException(\"Unsupported statement: \"+st.getKind());\n       int end=(int)pos.getEndPosition(unit,st);\n       long line=unit.getLineMap().getLineNumber(pos.getStartPosition(unit,st));\n       StringBuilder call=new StringBuilder(\"\\n__CV.record(\"+line);\n       for(String v:vars)call.append(\", \\\"\").append(v).append(\"\\\", String.valueOf(\").append(v).append(\")\");\n       edits.put(end,call.append(\");\\n\").toString());\n      }\n     }\n    }\n    new Walker().block(main.getBody(),List.of());\n   }\n   for(Diagnostic<?> d:diagnostics.getDiagnostics())if(d.getKind()==Diagnostic.Kind.ERROR)throw new IllegalArgumentException(d.getMessage(Locale.ROOT));\n  }\n  StringBuilder out=new StringBuilder(source);\n  for(var e:edits.descendingMap().entrySet())out.insert(e.getKey(),e.getValue());\n  return out.toString();\n }\n}";
+const RUNTIME = "class __CV {\n static final java.io.ByteArrayOutputStream buffer=new java.io.ByteArrayOutputStream();\n static final StringBuilder trace=new StringBuilder();\n static int steps=0;\n static String q(String s){return \"\\\"\"+s.replace(\"\\\\\",\"\\\\\\\\\").replace(\"\\\"\",\"\\\\\\\"\").replace(\"\\r\",\"\\\\r\").replace(\"\\n\",\"\\\\n\").replace(\"\\t\",\"\\\\t\")+\"\\\"\";}\n static void record(int line,String... pairs){\n  if(++steps>500)throw new IllegalStateException(\"Step limit exceeded\");\n  if(steps>1)trace.append(',');\n  trace.append(\"{\\\"stepNumber\\\":\").append(steps).append(\",\\\"lineNumber\\\":\").append(line).append(\",\\\"event\\\":\\\"line\\\",\\\"variables\\\":{\");\n  for(int i=0;i<pairs.length;i+=2){if(i>0)trace.append(',');trace.append(q(pairs[i])).append(':').append(q(pairs[i+1]));}\n  trace.append(\"},\\\"output\\\":\").append(q(buffer.toString())).append(\",\\\"explanation\\\":\\\"Statement executed\\\"}\");\n }\n}\npublic class TraceEntry {\n public static String runTest(){\n  java.io.PrintStream old=System.out;\n  java.io.PrintStream capture=new java.io.PrintStream(__CV.buffer);\n  System.setOut(capture);\n  try{Main.main(new String[0]);capture.flush();return \"{\\\"language\\\":\\\"java\\\",\\\"success\\\":true,\\\"steps\\\":[\"+__CV.trace+\"],\\\"output\\\":\"+__CV.q(__CV.buffer.toString())+\",\\\"error\\\":null}\";}\n  finally{System.setOut(old);capture.close();}\n }\n}";
+const button = document.getElementById("run-test");
+const output = document.getElementById("output");
+document.getElementById("source").textContent = SOURCE;
+function log(s) { output.textContent += s + "\n"; }
+        function loadRuntime() {
+            return new Promise((resolve, reject) => {
+
+                const script =
+                    document.createElement("script");
+
+                script.src =
+                    "https://cjrtnc.leaningtech.com/5.0/loader.js";
+
+                script.onload = resolve;
+
+                script.onerror = () => reject(
+                    new Error("CheerpJ runtime download failed.")
+                );
+
+                document.head.appendChild(script);
+            });
+        }
+
+        async function compileSource(
+            java,
+            sourcePath,
+            destination
+        ) {
+            const ToolProvider =
+                await java.javax.tools.ToolProvider;
+
+            const compiler =
+                await ToolProvider.getSystemJavaCompiler();
+
+            if (compiler == null) {
+                throw new Error(
+                    "Java compiler is unavailable."
+                );
+            }
+
+            const ByteArrayOutputStream =
+                await java.java.io.ByteArrayOutputStream;
+
+            const stdout =
+                await new ByteArrayOutputStream();
+
+            const stderr =
+                await new ByteArrayOutputStream();
+
+            const exitCode = await compiler.run(
+                null,
+                stdout,
+                stderr,
+                [
+                    "-proc:none",
+                    "-d",
+                    destination,
+                    sourcePath
+                ]
+            );
+
+            return {
+                exitCode: Number(exitCode),
+                stdout: String(await stdout.toString()),
+                stderr: String(await stderr.toString())
+            };
+        }
+
+
+button.addEventListener("click", async () => {
+    button.disabled = true;
+    output.textContent = "";
+    try {
+        await loadRuntime();
+        await cheerpjInit({version: 21, status: "none"});
+        const java = await cheerpjRunLibrary("");
+        log("[PASS] Java runtime initialized");
+        const destination = "/files/codeverse-ast-" + Date.now();
+        const File = await java.java.io.File;
+        const directory = await new File(destination);
+        await directory.mkdirs();
+        if (!(await directory.isDirectory())) throw new Error("Cannot create directory");
+        cheerpOSAddStringFile("/str/Main.java", SOURCE);
+        cheerpOSAddStringFile("/str/AutoProbe.java", HELPER);
+        const compilation = await compileSource(java, "/str/AutoProbe.java", destination);
+        if (compilation.exitCode !== 0) throw new Error(compilation.stderr);
+        log("[PASS] AST helper compiled");
+        const URLClassLoader = await java.java.net.URLClassLoader;
+        const uri = await directory.toURI();
+        const url = await uri.toURL();
+        const loader = await URLClassLoader.newInstance([url]);
+        async function invoke(name, methodName) {
+            const cls = await loader.loadClass(name);
+            const method = await cls.getMethod(methodName, []);
+            const raw = await method.invoke(null, []);
+            if (raw == null) throw new Error(methodName + " returned null");
+            return String(raw);
+        }
+        try {
+            const instrumented = await invoke("AutoProbe", "instrument");
+            log("[PASS] Automatic instrumentation generated");
+            log(instrumented);
+            cheerpOSAddStringFile("/str/TraceEntry.java", instrumented.replace("public class Main", "class Main") + "\n" + RUNTIME);
+            const compiled = await compileSource(java, "/str/TraceEntry.java", destination);
+            if (compiled.exitCode !== 0) throw new Error(compiled.stderr);
+            log("[PASS] Instrumented program compiled");
+            const result = JSON.parse(await invoke("TraceEntry", "runTest"));
+            log(JSON.stringify(result, null, 2));
+            const expected = [[3,0,null],[5,1,1],[6,1,1],[5,3,2],[6,3,2],[5,6,3],[6,6,3]];
+            if (result.steps.length !== expected.length || result.output.replace(/\r/g, "") !== "1\n3\n6\n") throw new Error("Unexpected trace length or output");
+            expected.forEach(([line,sum,i], index) => {
+                const step = result.steps[index];
+                if (step.lineNumber !== line || step.variables.sum !== String(sum) || (i !== null && step.variables.i !== String(i))) throw new Error("Unexpected snapshot " + index);
+            });
+            log("[PASS] Seven automatic execution snapshots verified");
+            log("[PASS] Console output and JSON verified");
+            log("JAVA AUTOMATIC TRACE TEST PASSED");
+        } finally { await loader.close(); }
+    } catch (error) { log("[FAIL] " + (error?.message || String(error))); console.error(error); }
+    finally { button.textContent = "Reload page to test again"; }
+});
+    </script>
+</body>
+</html>
