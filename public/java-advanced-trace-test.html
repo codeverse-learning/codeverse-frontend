@@ -1,0 +1,213 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport"
+          content="width=device-width, initial-scale=1.0">
+
+    <title>CODEVERSE Java Advanced Trace Test</title>
+
+    <style>
+        body {
+            background: #09090f;
+            color: #ffffff;
+            font-family: Arial, sans-serif;
+            padding: 30px;
+            max-width: 900px;
+            margin: auto;
+        }
+
+        h1 {
+            color: #a78bfa;
+        }
+
+        p {
+            color: #a1a1aa;
+            line-height: 1.6;
+        }
+
+        button {
+            background: #7c3aed;
+            color: white;
+            border: none;
+            border-radius: 10px;
+            padding: 14px 24px;
+            font-size: 15px;
+            cursor: pointer;
+        }
+
+        button:disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
+        }
+
+        pre {
+            background: #11111b;
+            border: 1px solid #272736;
+            border-radius: 12px;
+            padding: 20px;
+            white-space: pre-wrap;
+            overflow-wrap: anywhere;
+            line-height: 1.7;
+        }
+
+        #source {
+            color: #c4b5fd;
+        }
+
+        #output {
+            color: #86efac;
+            min-height: 250px;
+        }
+
+        a {
+            color: #a78bfa;
+        }
+    </style>
+</head>
+
+<body>
+
+    <h1>CODEVERSE Java Advanced Trace Test</h1>
+
+    <p>
+        Automatic AST trace insertion and execution
+        using CheerpJ 5.0.
+    </p>
+
+    <h3>Java Source Code</h3>
+
+    <pre id="source"></pre>
+
+    <button id="run-test">
+        Run Java Advanced Trace Test
+    </button>
+
+    <h3>Verification Results</h3>
+
+    <pre id="output">Ready to inspect Java source...</pre>
+
+    <p>
+        Powered by
+        <a href="https://cheerpj.com/"
+           target="_blank"
+           rel="noopener noreferrer">
+            CheerpJ by Leaning Technologies
+        </a>
+    </p>
+
+    <script>
+const SOURCE = "public class Main {\n    public static void main(String[] args) {\n        int sum = 0;\n        for (int i = 1; i <= 3; i++) {\n            sum += i;\n            System.out.println(sum);\n        }\n    }\n}";
+const HELPER = "import java.net.URI;\nimport java.nio.file.*;\nimport java.util.*;\nimport javax.tools.*;\nimport com.sun.source.tree.*;\nimport com.sun.source.util.*;\npublic class AutoProbe {\n public static String instrument() throws Exception { return transform(Files.readString(Path.of(\"/str/Main.java\"))); }\n public static String transform(String source) throws Exception {\n  JavaCompiler compiler=ToolProvider.getSystemJavaCompiler();\n  DiagnosticCollector<JavaFileObject> diagnostics=new DiagnosticCollector<>();\n  JavaFileObject file=new SimpleJavaFileObject(URI.create(\"string:///Main.java\"),JavaFileObject.Kind.SOURCE){public CharSequence getCharContent(boolean ignore){return source;}};\n  TreeMap<Integer,String> edits=new TreeMap<>();\n  try(StandardJavaFileManager manager=compiler.getStandardFileManager(diagnostics,null,null)){\n   JavacTask task=(JavacTask)compiler.getTask(null,manager,diagnostics,List.of(\"-proc:none\"),null,List.of(file));\n   SourcePositions pos=Trees.instance(task).getSourcePositions();\n   for(CompilationUnitTree unit:task.parse()){\n    if(unit.getTypeDecls().size()!=1 || !(unit.getTypeDecls().get(0) instanceof ClassTree cls) || !cls.getSimpleName().contentEquals(\"Main\")) throw new IllegalArgumentException(\"Expected Main class\");\n    \n    class Walker {\n     void record(Tree node,int offset,List<String> vars){\n      long line=unit.getLineMap().getLineNumber(pos.getStartPosition(unit,node));\n      StringBuilder call=new StringBuilder(\"\\n__CV.record(\"+line);\n      for(String v:vars)call.append(\", \\\"\").append(v).append(\"\\\", __CV.value(\").append(v).append(\")\");\n      edits.merge(offset,call.append(\");\\n\").toString(),String::concat);\n     }\n     void body(StatementTree st,List<String> vars,Tree loop){\n      if(!(st instanceof BlockTree b))throw new IllegalArgumentException(\"Braces required\");\n      if(loop!=null)record(loop,(int)pos.getStartPosition(unit,b)+1,vars);\n      block(b,vars);\n     }\n     void branch(IfTree t,List<String> vars){body(t.getThenStatement(),vars,null);if(t.getElseStatement() instanceof IfTree nested)branch(nested,vars);else if(t.getElseStatement()!=null)body(t.getElseStatement(),vars,null);}\n     void block(BlockTree block,List<String> inherited){\n      List<String> vars=new ArrayList<>(inherited);\n      for(StatementTree st:block.getStatements()){\n       if(st instanceof ForLoopTree loop){List<String> nested=new ArrayList<>(vars);for(StatementTree init:loop.getInitializer()){if(init instanceof VariableTree v && v.getInitializer()!=null)nested.add(v.getName().toString());else if(!(init instanceof ExpressionStatementTree))throw new IllegalArgumentException(\"Unsupported initializer\");}body(loop.getStatement(),nested,loop);continue;}\n       if(st instanceof WhileLoopTree loop){body(loop.getStatement(),vars,loop);continue;}\n       if(st instanceof DoWhileLoopTree loop){body(loop.getStatement(),vars,loop);continue;}\n       if(st instanceof IfTree t){branch(t,vars);continue;}\n       if(st instanceof BlockTree b){block(b,vars);continue;}\n       if(st instanceof ReturnTree){record(st,(int)pos.getStartPosition(unit,st),vars);continue;}\n       if(st instanceof VariableTree v){if(v.getInitializer()==null)throw new IllegalArgumentException(\"Initialized variables required\");vars.add(v.getName().toString());}\n       else if(!(st instanceof ExpressionStatementTree))throw new IllegalArgumentException(\"Unsupported statement: \"+st.getKind());\n       record(st,(int)pos.getEndPosition(unit,st),vars);\n      }\n     }\n    }\n    for(Tree member:cls.getMembers()){\n     if(!(member instanceof MethodTree m)||m.getBody()==null||m.getReturnType()==null)throw new IllegalArgumentException(\"Methods only\");\n     List<String> vars=new ArrayList<>();for(VariableTree v:m.getParameters())vars.add(v.getName().toString());\n     Walker w=new Walker();w.record(m,(int)pos.getStartPosition(unit,m.getBody())+1,vars);w.block(m.getBody(),vars);\n    }\n   }\n   for(Diagnostic<?> d:diagnostics.getDiagnostics())if(d.getKind()==Diagnostic.Kind.ERROR)throw new IllegalArgumentException(d.getMessage(Locale.ROOT));\n  }\n  StringBuilder out=new StringBuilder(source);\n  for(var e:edits.descendingMap().entrySet())out.insert(e.getKey(),e.getValue());\n  return out.toString();\n }\n}";
+const RUNTIME = "class __CV {\n static final java.io.ByteArrayOutputStream buffer=new java.io.ByteArrayOutputStream();\n static final StringBuilder trace=new StringBuilder();\n static int steps=0;\n static String q(String s){return \"\\\"\"+s.replace(\"\\\\\",\"\\\\\\\\\").replace(\"\\\"\",\"\\\\\\\"\").replace(\"\\r\",\"\\\\r\").replace(\"\\n\",\"\\\\n\").replace(\"\\t\",\"\\\\t\")+\"\\\"\";}\n static String value(Object v){String s=v instanceof int[] a?java.util.Arrays.toString(a):String.valueOf(v);return s.substring(0,Math.min(200,s.length()));}\n static void record(int line,String... pairs){\n  if(steps>=500)throw new IllegalStateException(\"Step limit exceeded\");\n  steps++;\n  if(steps>1)trace.append(',');\n  trace.append(\"{\\\"stepNumber\\\":\").append(steps).append(\",\\\"lineNumber\\\":\").append(line).append(\",\\\"event\\\":\\\"line\\\",\\\"variables\\\":{\");\n  for(int i=0;i<pairs.length;i+=2){if(i>0)trace.append(',');trace.append(q(pairs[i])).append(':').append(q(pairs[i+1]));}\n  trace.append(\"},\\\"output\\\":\").append(q(buffer.toString())).append(\",\\\"explanation\\\":\\\"Statement executed\\\"}\");\n }\n}\npublic class TraceEntry {\n public static String runTest(){\n  java.io.PrintStream old=System.out;\n  java.io.PrintStream capture=new java.io.PrintStream(__CV.buffer);\n  System.setOut(capture);\n  try{Main.main(new String[0]);capture.flush();return \"{\\\"language\\\":\\\"java\\\",\\\"success\\\":true,\\\"steps\\\":[\"+__CV.trace+\"],\\\"output\\\":\"+__CV.q(__CV.buffer.toString())+\",\\\"error\\\":null}\";}\n  catch(RuntimeException e){return \"{\\\"language\\\":\\\"java\\\",\\\"success\\\":false,\\\"steps\\\":[\"+__CV.trace+\"],\\\"output\\\":\"+__CV.q(__CV.buffer.toString())+\",\\\"error\\\":\"+__CV.q(e.toString())+\"}\";}\n  finally{System.setOut(old);capture.close();}\n }\n}";
+const button = document.getElementById("run-test");
+const output = document.getElementById("output");
+document.getElementById("source").textContent = SOURCE;
+function log(s) { output.textContent += s + "\n"; }
+        function loadRuntime() {
+            return new Promise((resolve, reject) => {
+
+                const script =
+                    document.createElement("script");
+
+                script.src =
+                    "https://cjrtnc.leaningtech.com/5.0/loader.js";
+
+                script.onload = resolve;
+
+                script.onerror = () => reject(
+                    new Error("CheerpJ runtime download failed.")
+                );
+
+                document.head.appendChild(script);
+            });
+        }
+
+        async function compileSource(
+            java,
+            sourcePath,
+            destination
+        ) {
+            const ToolProvider =
+                await java.javax.tools.ToolProvider;
+
+            const compiler =
+                await ToolProvider.getSystemJavaCompiler();
+
+            if (compiler == null) {
+                throw new Error(
+                    "Java compiler is unavailable."
+                );
+            }
+
+            const ByteArrayOutputStream =
+                await java.java.io.ByteArrayOutputStream;
+
+            const stdout =
+                await new ByteArrayOutputStream();
+
+            const stderr =
+                await new ByteArrayOutputStream();
+
+            const exitCode = await compiler.run(
+                null,
+                stdout,
+                stderr,
+                [
+                    "-proc:none",
+                    "-d",
+                    destination,
+                    sourcePath
+                ]
+            );
+
+            return {
+                exitCode: Number(exitCode),
+                stdout: String(await stdout.toString()),
+                stderr: String(await stderr.toString())
+            };
+        }
+
+
+const cases = [
+ ["Types", 'int n=2; double d=2.5; boolean b=true; String s="Hi"; System.out.println(s+":"+(n+d)+":"+b);', "Hi:4.5:true\n", "s", "Hi"],
+ ["Branches", 'int n=2; if(n==1){System.out.println("one");}else if(n==2){System.out.println("two");}else{System.out.println("other");}', "two\n", "n", "2"],
+ ["Loops", 'int n=0; for(int i=0;i<2;i++){n++;} while(n<4){n++;} do{n++;}while(n<5); System.out.println(n);', "5\n", "n", "5"],
+ ["Arrays", 'int[] a={1,2,3}; a[1]=7; System.out.println(a[1]);', "7\n", "a", "[1, 7, 3]"],
+ ["Methods and scope", 'int n=add(2,3); {int local=7; System.out.println(local);} System.out.println(n);', "7\n5\n", "n", "5", 'static int add(int a,int b){int total=a+b; return total;}'],
+ ["Division error", 'int zero=0; int n=1/zero;', "", null,null,"", "ArithmeticException"],
+ ["Array error", 'int[] a={1}; System.out.println(a[2]);', "",null,null,"", "ArrayIndexOutOfBoundsException"],
+ ["Empty loop limit", 'while(true){}', "",null,null,"", "Step limit exceeded"]
+];
+document.getElementById("source").textContent = cases.map(c=>c[0]+": "+c[1]).join("\n\n");
+button.addEventListener("click", async()=>{
+ button.disabled=true;output.textContent="";let passed=0;
+ try{
+ await loadRuntime();await cheerpjInit({version:21,status:"none"});const java=await cheerpjRunLibrary("");log("[PASS] Java runtime initialized");
+ const File=await java.java.io.File;const URLClassLoader=await java.java.net.URLClassLoader;
+ for(let i=0;i<cases.length;i++){
+ const [name,body,expected,key,value,extra="",errorExpected]=cases[i];let loader;
+ try{
+ const base="/str/cv"+i;const destination="/files/cv-advanced-"+Date.now()+"-"+i;
+ const dir=await new File(destination);await dir.mkdirs();
+ const source="public class Main {\n public static void main(String[] args){\n"+body+"\n }\n"+extra+"\n}";
+ cheerpOSAddStringFile(base+"/Main.java",source);
+ cheerpOSAddStringFile(base+"/AutoProbe.java",HELPER.replace("/str/Main.java",base+"/Main.java"));
+ let c=await compileSource(java,base+"/AutoProbe.java",destination);if(c.exitCode!==0)throw new Error(c.stderr);
+ loader=await URLClassLoader.newInstance([await (await dir.toURI()).toURL()]);
+ async function invoke(clsName,methodName){const cls=await loader.loadClass(clsName);const m=await cls.getMethod(methodName,[]);const r=await m.invoke(null,[]);if(r==null)throw new Error("Null result: "+methodName);return String(r);}
+ const instrumented=await invoke("AutoProbe","instrument");
+ cheerpOSAddStringFile(base+"/TraceEntry.java",instrumented.replace("public class Main","class Main")+"\n"+RUNTIME);
+ c=await compileSource(java,base+"/TraceEntry.java",destination);if(c.exitCode!==0)throw new Error(c.stderr);
+ const r=JSON.parse(await invoke("TraceEntry","runTest"));
+ if(r.success!==!errorExpected||r.output.replace(/\r/g,"")!==expected||!r.steps.length||r.steps.length>500)throw new Error("Unexpected result: "+JSON.stringify(r).slice(0,500));
+ if(errorExpected&&!String(r.error).includes(errorExpected))throw new Error("Unexpected error: "+r.error);
+ if(key&&!r.steps.some(s=>s.variables[key]===value))throw new Error("Missing snapshot: "+key);
+ if(!r.steps.every((s,j)=>s.stepNumber===j+1&&s.lineNumber>=1&&s.lineNumber<=source.split("\n").length))throw new Error("Invalid trace mapping");
+ passed++;log("[PASS] "+name+" ("+r.steps.length+" steps)");
+ }catch(e){log("[FAIL] "+name+": "+(e?.message||String(e)));}finally{if(loader)await loader.close();}
+ }
+ }catch(e){log("[FAIL] Setup: "+(e?.message||String(e)));}
+ finally{log("\nRESULT: "+passed+"/"+cases.length+" passed");button.textContent="Reload page to test again";}
+});
+</script></body></html>
