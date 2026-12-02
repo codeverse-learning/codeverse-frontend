@@ -1,0 +1,216 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport"
+          content="width=device-width, initial-scale=1.0">
+
+    <title>CODEVERSE Java Instrumentation Test</title>
+
+    <style>
+        body {
+            background: #09090f;
+            color: #ffffff;
+            font-family: Arial, sans-serif;
+            padding: 30px;
+            max-width: 900px;
+            margin: auto;
+        }
+
+        h1 {
+            color: #a78bfa;
+        }
+
+        p {
+            color: #a1a1aa;
+            line-height: 1.6;
+        }
+
+        button {
+            background: #7c3aed;
+            color: white;
+            border: none;
+            border-radius: 10px;
+            padding: 14px 24px;
+            font-size: 15px;
+            cursor: pointer;
+        }
+
+        button:disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
+        }
+
+        pre {
+            background: #11111b;
+            border: 1px solid #272736;
+            border-radius: 12px;
+            padding: 20px;
+            white-space: pre-wrap;
+            overflow-wrap: anywhere;
+            line-height: 1.7;
+        }
+
+        #source {
+            color: #c4b5fd;
+        }
+
+        #output {
+            color: #86efac;
+            min-height: 250px;
+        }
+
+        a {
+            color: #a78bfa;
+        }
+    </style>
+</head>
+
+<body>
+
+    <h1>CODEVERSE Java Instrumentation Test</h1>
+
+    <p>
+        Java AST parsing and source position verification
+        using CheerpJ 5.0.
+    </p>
+
+    <h3>Java Source Code</h3>
+
+    <pre id="source"></pre>
+
+    <button id="run-test">
+        Run Java Instrumentation Test
+    </button>
+
+    <h3>Verification Results</h3>
+
+    <pre id="output">Ready to inspect Java source...</pre>
+
+    <p>
+        Powered by
+        <a href="https://cheerpj.com/"
+           target="_blank"
+           rel="noopener noreferrer">
+            CheerpJ by Leaning Technologies
+        </a>
+    </p>
+
+    <script>
+const SOURCE = "public class Main {\n    public static void main(String[] args) {\n        int sum = 0;\n        for (int i = 1; i <= 3; i++) {\n            sum += i;\n            System.out.println(sum);\n        }\n    }\n}";
+const HELPER = "import java.net.URI;\nimport java.util.*;\nimport javax.tools.*;\nimport com.sun.source.tree.*;\nimport com.sun.source.util.*;\npublic class AstProbe {\n public static String inspect(String source) throws Exception {\n  JavaCompiler compiler = ToolProvider.getSystemJavaCompiler();\n  DiagnosticCollector<JavaFileObject> diagnostics = new DiagnosticCollector<>();\n  JavaFileObject file = new SimpleJavaFileObject(URI.create(\"string:///Main.java\"), JavaFileObject.Kind.SOURCE) {\n   public CharSequence getCharContent(boolean ignore) { return source; }\n  };\n  try (StandardJavaFileManager manager = compiler.getStandardFileManager(diagnostics, null, null)) {\n   JavacTask task = (JavacTask) compiler.getTask(null, manager, diagnostics, List.of(\"-proc:none\"), null, List.of(file));\n   StringBuilder result = new StringBuilder();\n   SourcePositions positions = Trees.instance(task).getSourcePositions();\n   for (CompilationUnitTree unit : task.parse()) {\n    new TreeScanner<Void,Void>() {\n     void record(Tree node, String label) {\n      long start = positions.getStartPosition(unit,node), end = positions.getEndPosition(unit,node);\n      if (start >= 0 && end >= start) result.append(unit.getLineMap().getLineNumber(start)).append('|').append(label).append('|').append(start).append('|').append(end).append('\\n');\n     }\n     public Void visitVariable(VariableTree node, Void p) { record(node,\"VARIABLE:\"+node.getName()); return super.visitVariable(node,p); }\n     public Void visitForLoop(ForLoopTree node, Void p) { record(node,\"FOR_LOOP\"); return super.visitForLoop(node,p); }\n     public Void visitExpressionStatement(ExpressionStatementTree node, Void p) { record(node,\"EXPRESSION:\"+node.getExpression().getKind()); return super.visitExpressionStatement(node,p); }\n    }.scan(unit,null);\n   }\n   for (Diagnostic<?> d : diagnostics.getDiagnostics()) if (d.getKind()==Diagnostic.Kind.ERROR) throw new IllegalArgumentException(d.getMessage(Locale.ROOT));\n   return result.toString();\n  }\n }\n}\n";
+const button = document.getElementById("run-test");
+const output = document.getElementById("output");
+document.getElementById("source").textContent = SOURCE;
+function log(s) { output.textContent += s + "\n"; }
+        function loadRuntime() {
+            return new Promise((resolve, reject) => {
+
+                const script =
+                    document.createElement("script");
+
+                script.src =
+                    "https://cjrtnc.leaningtech.com/5.0/loader.js";
+
+                script.onload = resolve;
+
+                script.onerror = () => reject(
+                    new Error("CheerpJ runtime download failed.")
+                );
+
+                document.head.appendChild(script);
+            });
+        }
+
+        async function compileSource(
+            java,
+            sourcePath,
+            destination
+        ) {
+            const ToolProvider =
+                await java.javax.tools.ToolProvider;
+
+            const compiler =
+                await ToolProvider.getSystemJavaCompiler();
+
+            if (compiler == null) {
+                throw new Error(
+                    "Java compiler is unavailable."
+                );
+            }
+
+            const ByteArrayOutputStream =
+                await java.java.io.ByteArrayOutputStream;
+
+            const stdout =
+                await new ByteArrayOutputStream();
+
+            const stderr =
+                await new ByteArrayOutputStream();
+
+            const exitCode = await compiler.run(
+                null,
+                stdout,
+                stderr,
+                [
+                    "-proc:none",
+                    "-d",
+                    destination,
+                    sourcePath
+                ]
+            );
+
+            return {
+                exitCode: Number(exitCode),
+                stdout: String(await stdout.toString()),
+                stderr: String(await stderr.toString())
+            };
+        }
+
+
+button.addEventListener("click", async () => {
+    button.disabled = true;
+    output.textContent = "";
+    try {
+        await loadRuntime();
+        await cheerpjInit({version: 21, status: "none"});
+        const java = await cheerpjRunLibrary("");
+        log("[PASS] Java runtime initialized");
+        const destination = "/files/codeverse-ast-" + Date.now();
+        const File = await java.java.io.File;
+        const directory = await new File(destination);
+        await directory.mkdirs();
+        if (!(await directory.isDirectory())) throw new Error("Cannot create directory");
+        cheerpOSAddStringFile("/str/AstProbe.java", HELPER);
+        const compilation = await compileSource(java, "/str/AstProbe.java", destination);
+        if (compilation.exitCode !== 0) throw new Error(compilation.stderr || "Helper compilation failed");
+        log("[PASS] AST helper compiled");
+        const URLClassLoader = await java.java.net.URLClassLoader;
+        const uri = await directory.toURI();
+        const url = await uri.toURL();
+        const loader = await URLClassLoader.newInstance([url]);
+        try {
+            const cls = await loader.loadClass("AstProbe");
+            const StringClass = await java.java.lang.String;
+            const arg = await new StringClass(SOURCE);
+            const argClass = await arg.getClass();
+            const method = await cls.getMethod("inspect", [argClass]);
+            const result = String(await method.invoke(null, [arg]));
+            log("Line | AST node | Start | End");
+            log(result);
+            const rows = result.trim().split("\n").map(row => row.split("|"));
+            for (const [line, kind] of [[3,"VARIABLE:sum"],[4,"FOR_LOOP"],[4,"VARIABLE:i"],[5,"EXPRESSION:PLUS_ASSIGNMENT"],[6,"EXPRESSION:METHOD_INVOCATION"]]) {
+                const row = rows.find(r => Number(r[0]) === line && r[1] === kind);
+                if (!row) throw new Error("Missing AST node: " + kind);
+                const start = Number(row[2]), end = Number(row[3]);
+                if (!Number.isInteger(start) || !Number.isInteger(end) || start < 0 || end <= start || end > SOURCE.length || SOURCE.slice(0,start).split("\n").length !== line) throw new Error("Invalid source positions: " + kind);
+            }
+            log("[PASS] AST nodes and source positions verified");
+            log("JAVA AST FOUNDATION TEST PASSED");
+        } finally { await loader.close(); }
+    } catch (error) { log("[FAIL] " + (error?.message || String(error))); }
+    finally { button.textContent = "Reload page to test again"; }
+});
+    </script>
+</body>
+</html>
