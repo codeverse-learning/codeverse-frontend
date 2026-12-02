@@ -98,7 +98,7 @@
 
     <script>
 const SOURCE = "public class Main {\n    public static void main(String[] args) {\n        int sum = 0;\n        for (int i = 1; i <= 3; i++) {\n            sum += i;\n            System.out.println(sum);\n        }\n    }\n}";
-const HELPER = "import java.net.URI;\nimport java.util.*;\nimport javax.tools.*;\nimport com.sun.source.tree.*;\nimport com.sun.source.util.*;\npublic class AstProbe {\n public static String inspect(String source) throws Exception {\n  JavaCompiler compiler = ToolProvider.getSystemJavaCompiler();\n  DiagnosticCollector<JavaFileObject> diagnostics = new DiagnosticCollector<>();\n  JavaFileObject file = new SimpleJavaFileObject(URI.create(\"string:///Main.java\"), JavaFileObject.Kind.SOURCE) {\n   public CharSequence getCharContent(boolean ignore) { return source; }\n  };\n  try (StandardJavaFileManager manager = compiler.getStandardFileManager(diagnostics, null, null)) {\n   JavacTask task = (JavacTask) compiler.getTask(null, manager, diagnostics, List.of(\"-proc:none\"), null, List.of(file));\n   StringBuilder result = new StringBuilder();\n   SourcePositions positions = Trees.instance(task).getSourcePositions();\n   for (CompilationUnitTree unit : task.parse()) {\n    new TreeScanner<Void,Void>() {\n     void record(Tree node, String label) {\n      long start = positions.getStartPosition(unit,node), end = positions.getEndPosition(unit,node);\n      if (start >= 0 && end >= start) result.append(unit.getLineMap().getLineNumber(start)).append('|').append(label).append('|').append(start).append('|').append(end).append('\\n');\n     }\n     public Void visitVariable(VariableTree node, Void p) { record(node,\"VARIABLE:\"+node.getName()); return super.visitVariable(node,p); }\n     public Void visitForLoop(ForLoopTree node, Void p) { record(node,\"FOR_LOOP\"); return super.visitForLoop(node,p); }\n     public Void visitExpressionStatement(ExpressionStatementTree node, Void p) { record(node,\"EXPRESSION:\"+node.getExpression().getKind()); return super.visitExpressionStatement(node,p); }\n    }.scan(unit,null);\n   }\n   for (Diagnostic<?> d : diagnostics.getDiagnostics()) if (d.getKind()==Diagnostic.Kind.ERROR) throw new IllegalArgumentException(d.getMessage(Locale.ROOT));\n   return result.toString();\n  }\n }\n}\n";
+const HELPER = "import java.net.URI;\nimport java.util.*;\nimport javax.tools.*;\nimport com.sun.source.tree.*;\nimport com.sun.source.util.*;\npublic class AstProbe {\n public static String inspect() throws Exception {\n  String source = java.nio.file.Files.readString(java.nio.file.Path.of(\"/str/Main.java\"));\n  JavaCompiler compiler = ToolProvider.getSystemJavaCompiler();\n  DiagnosticCollector<JavaFileObject> diagnostics = new DiagnosticCollector<>();\n  JavaFileObject file = new SimpleJavaFileObject(URI.create(\"string:///Main.java\"), JavaFileObject.Kind.SOURCE) {\n   public CharSequence getCharContent(boolean ignore) { return source; }\n  };\n  try (StandardJavaFileManager manager = compiler.getStandardFileManager(diagnostics, null, null)) {\n   JavacTask task = (JavacTask) compiler.getTask(null, manager, diagnostics, List.of(\"-proc:none\"), null, List.of(file));\n   StringBuilder result = new StringBuilder();\n   Iterable<? extends CompilationUnitTree> units = task.parse();\n   SourcePositions positions = Trees.instance(task).getSourcePositions();\n   for (CompilationUnitTree unit : units) {\n    new TreeScanner<Void,Void>() {\n     void record(Tree node, String label) {\n      long start = positions.getStartPosition(unit,node), end = positions.getEndPosition(unit,node);\n      if (start >= 0 && end >= start) result.append(unit.getLineMap().getLineNumber(start)).append('|').append(label).append('|').append(start).append('|').append(end).append('\\n');\n     }\n     public Void visitVariable(VariableTree node, Void p) { record(node,\"VARIABLE:\"+node.getName()); return super.visitVariable(node,p); }\n     public Void visitForLoop(ForLoopTree node, Void p) { record(node,\"FOR_LOOP\"); return super.visitForLoop(node,p); }\n     public Void visitExpressionStatement(ExpressionStatementTree node, Void p) { record(node,\"EXPRESSION:\"+node.getExpression().getKind()); return super.visitExpressionStatement(node,p); }\n    }.scan(unit,null);\n   }\n   for (Diagnostic<?> d : diagnostics.getDiagnostics()) if (d.getKind()==Diagnostic.Kind.ERROR) throw new IllegalArgumentException(d.getMessage(Locale.ROOT));\n   return result.toString();\n  }\n }\n}\n";
 const button = document.getElementById("run-test");
 const output = document.getElementById("output");
 document.getElementById("source").textContent = SOURCE;
@@ -181,6 +181,7 @@ button.addEventListener("click", async () => {
         const directory = await new File(destination);
         await directory.mkdirs();
         if (!(await directory.isDirectory())) throw new Error("Cannot create directory");
+        cheerpOSAddStringFile("/str/Main.java", SOURCE);
         cheerpOSAddStringFile("/str/AstProbe.java", HELPER);
         const compilation = await compileSource(java, "/str/AstProbe.java", destination);
         if (compilation.exitCode !== 0) throw new Error(compilation.stderr || "Helper compilation failed");
@@ -191,11 +192,14 @@ button.addEventListener("click", async () => {
         const loader = await URLClassLoader.newInstance([url]);
         try {
             const cls = await loader.loadClass("AstProbe");
-            const StringClass = await java.java.lang.String;
-            const arg = await new StringClass(SOURCE);
-            const argClass = await arg.getClass();
-            const method = await cls.getMethod("inspect", [argClass]);
-            const result = String(await method.invoke(null, [arg]));
+            if (cls == null) throw new Error("AstProbe class loading returned null");
+            log("[PASS] AST helper class loaded");
+            const method = await cls.getMethod("inspect", []);
+            if (method == null) throw new Error("inspect method lookup returned null");
+            log("[PASS] inspect method found");
+            const raw = await method.invoke(null, []);
+            if (raw == null) throw new Error("inspect invocation returned null");
+            const result = String(raw);
             log("Line | AST node | Start | End");
             log(result);
             const rows = result.trim().split("\n").map(row => row.split("|"));
@@ -208,7 +212,7 @@ button.addEventListener("click", async () => {
             log("[PASS] AST nodes and source positions verified");
             log("JAVA AST FOUNDATION TEST PASSED");
         } finally { await loader.close(); }
-    } catch (error) { log("[FAIL] " + (error?.message || String(error))); }
+    } catch (error) { log("[FAIL] " + (error?.message || String(error))); console.error(error); }
     finally { button.textContent = "Reload page to test again"; }
 });
     </script>
