@@ -1,4 +1,3 @@
-
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -351,14 +350,21 @@ public class Broken {
                 log("");
                 log("Executing compiled Java class...");
 
-                const compiledLibrary =
-                    await cheerpjRunLibrary(destination);
+                const URLClassLoader =
+                    await java.java.net.URLClassLoader;
 
-                const Main =
-                    await compiledLibrary.Main;
+                const uri = await directory.toURI();
+                const url = await uri.toURL();
+                const loader = await URLClassLoader.newInstance([url]);
 
-                const result =
-                    String(await Main.runTest());
+                let result;
+                try {
+                    const mainClass = await loader.loadClass("Main");
+                    const method = await mainClass.getMethod("runTest", []);
+                    result = String(await method.invoke(null, []));
+                } finally {
+                    await loader.close();
+                }
 
                 log("Program output: " + result);
 
