@@ -1,0 +1,211 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport"
+          content="width=device-width, initial-scale=1.0">
+
+    <title>CODEVERSE Java Trace Test</title>
+
+    <style>
+        body {
+            background: #09090f;
+            color: #ffffff;
+            font-family: Arial, sans-serif;
+            padding: 30px;
+            max-width: 900px;
+            margin: auto;
+        }
+
+        h1 {
+            color: #a78bfa;
+        }
+
+        p {
+            color: #a1a1aa;
+            line-height: 1.6;
+        }
+
+        button {
+            background: #7c3aed;
+            color: white;
+            border: none;
+            border-radius: 10px;
+            padding: 14px 24px;
+            font-size: 15px;
+            cursor: pointer;
+        }
+
+        button:disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
+        }
+
+        pre {
+            background: #11111b;
+            border: 1px solid #272736;
+            border-radius: 12px;
+            padding: 20px;
+            white-space: pre-wrap;
+            overflow-wrap: anywhere;
+            line-height: 1.7;
+        }
+
+        #source {
+            color: #c4b5fd;
+        }
+
+        #output {
+            color: #86efac;
+            min-height: 250px;
+        }
+
+        a {
+            color: #a78bfa;
+        }
+    </style>
+</head>
+
+<body>
+
+    <h1>CODEVERSE Java Trace Test</h1>
+
+    <p>
+        Fixed Java 21 program with real execution snapshots
+        using CheerpJ 5.0.
+    </p>
+
+    <h3>Java Source Code</h3>
+
+    <pre id="source"></pre>
+
+    <button id="run-test">
+        Run Java Trace Test
+    </button>
+
+    <h3>Verification Results</h3>
+
+    <pre id="output">Ready to compile Java source code...</pre>
+
+    <p>
+        Powered by
+        <a href="https://cheerpj.com/"
+           target="_blank"
+           rel="noopener noreferrer">
+            CheerpJ by Leaning Technologies
+        </a>
+    </p>
+
+    <script>
+const SOURCE = "public class Main {\n    public static void main(String[] args) {\n        int sum = 0;\n        for (int i = 1; i <= 3; i++) {\n            sum += i;\n            System.out.println(sum);\n        }\n    }\n}";
+const INSTRUMENTED = "public class Main {\n    private static final StringBuilder trace = new StringBuilder();\n    private static int steps = 0;\n    private static void record(int line, String vars, String output) {\n        if (++steps > 500) throw new IllegalStateException(\"Step limit exceeded\");\n        trace.append(steps).append('|').append(line).append('|')\n             .append(vars).append('|').append(output.replace(\"\\n\", \",\")).append('\\n');\n    }\n    public static String runTest() {\n        trace.setLength(0);\n        steps = 0;\n        java.io.ByteArrayOutputStream buffer = new java.io.ByteArrayOutputStream();\n        java.io.PrintStream previous = System.out;\n        java.io.PrintStream captured = new java.io.PrintStream(buffer);\n        System.setOut(captured);\n        try {\n            int sum = 0;\n            record(3, \"sum=\" + sum, buffer.toString());\n            for (int i = 1; i <= 3; i++) {\n                sum += i;\n                record(5, \"i=\" + i + \";sum=\" + sum, buffer.toString());\n                System.out.println(sum);\n                captured.flush();\n                record(6, \"i=\" + i + \";sum=\" + sum, buffer.toString());\n            }\n            return trace.toString();\n        } finally {\n            System.setOut(previous);\n            captured.close();\n        }\n    }\n}";
+const button = document.getElementById("run-test");
+const output = document.getElementById("output");
+document.getElementById("source").textContent = SOURCE;
+function log(s) { output.textContent += s + "\n"; }
+        function loadRuntime() {
+            return new Promise((resolve, reject) => {
+
+                const script =
+                    document.createElement("script");
+
+                script.src =
+                    "https://cjrtnc.leaningtech.com/5.0/loader.js";
+
+                script.onload = resolve;
+
+                script.onerror = () => reject(
+                    new Error("CheerpJ runtime download failed.")
+                );
+
+                document.head.appendChild(script);
+            });
+        }
+
+        async function compileSource(
+            java,
+            sourcePath,
+            destination
+        ) {
+            const ToolProvider =
+                await java.javax.tools.ToolProvider;
+
+            const compiler =
+                await ToolProvider.getSystemJavaCompiler();
+
+            if (compiler == null) {
+                throw new Error(
+                    "Java compiler is unavailable."
+                );
+            }
+
+            const ByteArrayOutputStream =
+                await java.java.io.ByteArrayOutputStream;
+
+            const stdout =
+                await new ByteArrayOutputStream();
+
+            const stderr =
+                await new ByteArrayOutputStream();
+
+            const exitCode = await compiler.run(
+                null,
+                stdout,
+                stderr,
+                [
+                    "-proc:none",
+                    "-d",
+                    destination,
+                    sourcePath
+                ]
+            );
+
+            return {
+                exitCode: Number(exitCode),
+                stdout: String(await stdout.toString()),
+                stderr: String(await stderr.toString())
+            };
+        }
+
+
+button.addEventListener("click", async () => {
+    button.disabled = true;
+    output.textContent = "";
+    try {
+        await loadRuntime();
+        await cheerpjInit({version: 21, status: "none"});
+        const java = await cheerpjRunLibrary("");
+        log("[PASS] Java runtime initialized");
+        const destination = "/files/codeverse-trace-" + Date.now();
+        const File = await java.java.io.File;
+        const directory = await new File(destination);
+        await directory.mkdirs();
+        if (!(await directory.isDirectory())) throw new Error("Cannot create directory");
+        cheerpOSAddStringFile("/str/Main.java", INSTRUMENTED);
+        const compilation = await compileSource(java, "/str/Main.java", destination);
+        if (compilation.exitCode !== 0) throw new Error(compilation.stderr || "Compilation failed");
+        log("[PASS] Instrumented Java compiled");
+        const URLClassLoader = await java.java.net.URLClassLoader;
+        const uri = await directory.toURI();
+        const url = await uri.toURL();
+        const loader = await URLClassLoader.newInstance([url]);
+        let result;
+        try {
+            const cls = await loader.loadClass("Main");
+            const method = await cls.getMethod("runTest", []);
+            result = String(await method.invoke(null, []));
+        } finally { await loader.close(); }
+        log("Step | Source line | Variables | Captured output");
+        log(result);
+        const expected = ["1|3|sum=0|", "2|5|i=1;sum=1|", "3|6|i=1;sum=1|1,", "4|5|i=2;sum=3|1,", "5|6|i=2;sum=3|1,3,", "6|5|i=3;sum=6|1,3,", "7|6|i=3;sum=6|1,3,6,"];
+        const actual = result.trim().split("\n");
+        if (JSON.stringify(actual) !== JSON.stringify(expected)) throw new Error("Trace snapshots did not match expected values");
+        log("[PASS] Seven real execution snapshots verified");
+        log("[PASS] System.out capture verified");
+        log("JAVA TRACE PROTOTYPE PASSED");
+    } catch (error) { log("[FAIL] " + (error?.message || String(error))); }
+    finally { button.textContent = "Reload page to test again"; }
+});
+    </script>
+</body>
+</html>
