@@ -1,0 +1,476 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport"
+          content="width=device-width, initial-scale=1.0">
+
+    <title>CODEVERSE Java Compiler Test</title>
+
+    <style>
+        body {
+            background: #09090f;
+            color: #ffffff;
+            font-family: Arial, sans-serif;
+            padding: 30px;
+            max-width: 900px;
+            margin: auto;
+        }
+
+        h1 {
+            color: #a78bfa;
+        }
+
+        p {
+            color: #a1a1aa;
+            line-height: 1.6;
+        }
+
+        button {
+            background: #7c3aed;
+            color: white;
+            border: none;
+            border-radius: 10px;
+            padding: 14px 24px;
+            font-size: 15px;
+            cursor: pointer;
+        }
+
+        button:disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
+        }
+
+        pre {
+            background: #11111b;
+            border: 1px solid #272736;
+            border-radius: 12px;
+            padding: 20px;
+            white-space: pre-wrap;
+            overflow-wrap: anywhere;
+            line-height: 1.7;
+        }
+
+        #source {
+            color: #c4b5fd;
+        }
+
+        #output {
+            color: #86efac;
+            min-height: 250px;
+        }
+
+        a {
+            color: #a78bfa;
+        }
+    </style>
+</head>
+
+<body>
+
+    <h1>CODEVERSE Java Compiler Test</h1>
+
+    <p>
+        Real Java 21 source compilation and execution
+        using CheerpJ 5.0.
+    </p>
+
+    <h3>Java Source Code</h3>
+
+    <pre id="source"></pre>
+
+    <button id="run-test">
+        Compile &amp; Execute Java
+    </button>
+
+    <h3>Verification Results</h3>
+
+    <pre id="output">Ready to compile Java source code...</pre>
+
+    <p>
+        Powered by
+        <a href="https://cheerpj.com/"
+           target="_blank"
+           rel="noopener noreferrer">
+            CheerpJ by Leaning Technologies
+        </a>
+    </p>
+
+    <script>
+        const JAVA_SOURCE = `
+public class Main {
+
+    public static int calculateSum() {
+        int sum = 0;
+
+        for (int i = 1; i <= 5; i++) {
+            sum += i;
+        }
+
+        return sum;
+    }
+
+    public static String runTest() {
+        int result = calculateSum();
+
+        return "Sum: " + result;
+    }
+
+    public static void main(String[] args) {
+        System.out.println(runTest());
+    }
+}
+`.trim();
+
+        const INVALID_SOURCE = `
+public class Broken {
+    public static int test() {
+        return ;
+    }
+}
+`.trim();
+
+        const button =
+            document.getElementById("run-test");
+
+        const output =
+            document.getElementById("output");
+
+        document.getElementById("source").textContent =
+            JAVA_SOURCE;
+
+        function log(message) {
+            output.textContent += message + "\n";
+        }
+
+        function loadRuntime() {
+            return new Promise((resolve, reject) => {
+
+                const script =
+                    document.createElement("script");
+
+                script.src =
+                    "https://cjrtnc.leaningtech.com/5.0/loader.js";
+
+                script.onload = resolve;
+
+                script.onerror = () => reject(
+                    new Error("CheerpJ runtime download failed.")
+                );
+
+                document.head.appendChild(script);
+            });
+        }
+
+        async function compileSource(
+            java,
+            sourcePath,
+            destination
+        ) {
+            const ToolProvider =
+                await java.javax.tools.ToolProvider;
+
+            const compiler =
+                await ToolProvider.getSystemJavaCompiler();
+
+            if (compiler == null) {
+                throw new Error(
+                    "Java compiler is unavailable."
+                );
+            }
+
+            const ByteArrayOutputStream =
+                await java.java.io.ByteArrayOutputStream;
+
+            const stdout =
+                await new ByteArrayOutputStream();
+
+            const stderr =
+                await new ByteArrayOutputStream();
+
+            const exitCode = await compiler.run(
+                null,
+                stdout,
+                stderr,
+                [
+                    "-proc:none",
+                    "-d",
+                    destination,
+                    sourcePath
+                ]
+            );
+
+            return {
+                exitCode: Number(exitCode),
+                stdout: String(await stdout.toString()),
+                stderr: String(await stderr.toString())
+            };
+        }
+
+        button.addEventListener("click", async () => {
+
+            button.disabled = true;
+            output.textContent = "";
+
+            const started = performance.now();
+
+            let runtimePassed = false;
+            let compilationPassed = false;
+            let bytecodePassed = false;
+            let executionPassed = false;
+            let errorHandlingPassed = false;
+
+            log("CODEVERSE Java Compilation Verification");
+            log("----------------------------------------");
+
+            try {
+                log("Loading CheerpJ 5.0...");
+
+                await loadRuntime();
+
+                await cheerpjInit({
+                    version: 21,
+                    status: "none"
+                });
+
+                runtimePassed = true;
+
+                log("[PASS] Java runtime initialized");
+
+                const java =
+                    await cheerpjRunLibrary("");
+
+                const System =
+                    await java.java.lang.System;
+
+                const version =
+                    await System.getProperty("java.version");
+
+                log("Java version: " + version);
+
+                // Create unique compilation directory
+
+                const destination =
+                    "/files/codeverse-java-" + Date.now();
+
+                const File =
+                    await java.java.io.File;
+
+                const directory =
+                    await new File(destination);
+
+                await directory.mkdirs();
+
+                if (!(await directory.isDirectory())) {
+                    throw new Error(
+                        "Unable to create compilation directory."
+                    );
+                }
+
+                log("[PASS] Compilation directory created");
+
+                // Write Java source into virtual filesystem
+
+                cheerpOSAddStringFile(
+                    "/str/Main.java",
+                    JAVA_SOURCE
+                );
+
+                log("[PASS] Main.java created");
+
+                // Compile actual Java source
+
+                log("");
+                log("Compiling Main.java...");
+
+                const compilation =
+                    await compileSource(
+                        java,
+                        "/str/Main.java",
+                        destination
+                    );
+
+                log(
+                    "Compiler exit code: " +
+                    compilation.exitCode
+                );
+
+                if (compilation.stdout.trim()) {
+                    log(compilation.stdout);
+                }
+
+                if (compilation.stderr.trim()) {
+                    log(compilation.stderr);
+                }
+
+                if (compilation.exitCode !== 0) {
+                    throw new Error(
+                        "Java source compilation failed."
+                    );
+                }
+
+                compilationPassed = true;
+
+                log("[PASS] Java source compiled successfully");
+
+                // Verify generated class file
+
+                const classFile =
+                    await cjFileBlob(
+                        destination + "/Main.class"
+                    );
+
+                const bytes = new Uint8Array(
+                    await classFile.arrayBuffer()
+                );
+
+                if (
+                    bytes.length < 4 ||
+                    bytes[0] !== 0xCA ||
+                    bytes[1] !== 0xFE ||
+                    bytes[2] !== 0xBA ||
+                    bytes[3] !== 0xBE
+                ) {
+                    throw new Error(
+                        "Invalid Java class bytecode."
+                    );
+                }
+
+                bytecodePassed = true;
+
+                log("[PASS] Main.class bytecode verified");
+
+                log(
+                    "Class file size: " +
+                    bytes.length + " bytes"
+                );
+
+                // Load and execute compiled Java class
+
+                log("");
+                log("Executing compiled Java class...");
+
+                const compiledLibrary =
+                    await cheerpjRunLibrary(destination);
+
+                const Main =
+                    await compiledLibrary.Main;
+
+                const result =
+                    String(await Main.runTest());
+
+                log("Program output: " + result);
+
+                if (result !== "Sum: 15") {
+                    throw new Error(
+                        "Unexpected Java calculation result: " +
+                        result
+                    );
+                }
+
+                executionPassed = true;
+
+                log("[PASS] Compiled Java method executed");
+
+                // Verify invalid code is rejected
+
+                log("");
+                log("Testing compiler error handling...");
+
+                cheerpOSAddStringFile(
+                    "/str/Broken.java",
+                    INVALID_SOURCE
+                );
+
+                const invalidCompilation =
+                    await compileSource(
+                        java,
+                        "/str/Broken.java",
+                        destination
+                    );
+
+                log(
+                    "Invalid source exit code: " +
+                    invalidCompilation.exitCode
+                );
+
+                if (invalidCompilation.stderr.trim()) {
+                    log(invalidCompilation.stderr);
+                }
+
+                if (invalidCompilation.exitCode === 0) {
+                    throw new Error(
+                        "Invalid Java source was incorrectly accepted."
+                    );
+                }
+
+                errorHandlingPassed = true;
+
+                log("[PASS] Invalid Java code rejected");
+
+            } catch (error) {
+
+                log("");
+                log("[FAIL] " + (
+                    error?.message || String(error)
+                ));
+
+                console.error(error);
+
+            } finally {
+
+                const elapsed = (
+                    (performance.now() - started) / 1000
+                ).toFixed(2);
+
+                log("");
+                log("FINAL TEST SUMMARY");
+                log("----------------------------------------");
+
+                log(
+                    "Java Runtime: " +
+                    (runtimePassed ? "PASS" : "FAIL")
+                );
+
+                log(
+                    "Source Compilation: " +
+                    (compilationPassed ? "PASS" : "NOT VERIFIED")
+                );
+
+                log(
+                    "Bytecode Generation: " +
+                    (bytecodePassed ? "PASS" : "NOT VERIFIED")
+                );
+
+                log(
+                    "Compiled Code Execution: " +
+                    (executionPassed ? "PASS" : "NOT VERIFIED")
+                );
+
+                log(
+                    "Compiler Error Handling: " +
+                    (errorHandlingPassed ? "PASS" : "NOT VERIFIED")
+                );
+
+                log("Elapsed time: " + elapsed + " seconds");
+
+                if (
+                    runtimePassed &&
+                    compilationPassed &&
+                    bytecodePassed &&
+                    executionPassed &&
+                    errorHandlingPassed
+                ) {
+                    log("");
+                    log("ALL JAVA COMPILER TESTS PASSED");
+                }
+
+                button.textContent =
+                    "Reload page to test again";
+            }
+        });
+    </script>
+
+</body>
+</html>
