@@ -1,3 +1,4 @@
+
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -64,12 +65,12 @@
     <h1>CODEVERSE Java Runtime Test</h1>
 
     <p>
-        Java 21 browser runtime verification
+        Java 21 browser runtime and compiler verification
         using CheerpJ 5.0.
     </p>
 
     <button id="run-test">
-        Initialize Java Runtime
+        Run Java Runtime &amp; Compiler Test
     </button>
 
     <pre id="output">Ready to initialize Java runtime...</pre>
@@ -112,13 +113,15 @@
 
         button.addEventListener("click", async () => {
             button.disabled = true;
-
             output.textContent = "";
 
             const started = performance.now();
 
             log("CODEVERSE Java Runtime Verification");
             log("--------------------------------");
+
+            let runtimePassed = false;
+            let compilerPassed = false;
 
             try {
                 log("Loading CheerpJ 5.0...");
@@ -157,18 +160,71 @@
                 log("Math.abs(-150): " + result);
 
                 if (Number(result) !== 150) {
-                    throw new Error("Java arithmetic test failed.");
+                    throw new Error(
+                        "Java arithmetic test failed."
+                    );
                 }
 
                 log("[PASS] Java method execution");
 
-                const elapsed = (
-                    (performance.now() - started) / 1000
-                ).toFixed(2);
+                runtimePassed = true;
 
                 log("--------------------------------");
                 log("JAVA RUNTIME INITIALIZATION SUCCESSFUL");
-                log("Elapsed time: " + elapsed + " seconds");
+
+                // Java compiler availability test
+
+                log("");
+                log("CODEVERSE Java Compiler Verification");
+                log("--------------------------------");
+
+                try {
+                    log("Loading javax.tools.ToolProvider...");
+
+                    const ToolProvider =
+                        await java.javax.tools.ToolProvider;
+
+                    if (!ToolProvider) {
+                        throw new Error(
+                            "ToolProvider class is unavailable."
+                        );
+                    }
+
+                    log("[PASS] ToolProvider class loaded");
+
+                    log("Checking system Java compiler...");
+
+                    const compiler =
+                        await ToolProvider.getSystemJavaCompiler();
+
+                    if (
+                        compiler === null ||
+                        compiler === undefined
+                    ) {
+                        throw new Error(
+                            "System Java compiler is unavailable."
+                        );
+                    }
+
+                    log("[PASS] System Java compiler detected");
+
+                    log("Java compiler available: true");
+
+                    compilerPassed = true;
+
+                    log("--------------------------------");
+                    log("JAVA COMPILER AVAILABILITY TEST SUCCESSFUL");
+
+                } catch (compilerError) {
+                    log("[FAIL] " + (
+                        compilerError?.message ||
+                        String(compilerError)
+                    ));
+
+                    log("JAVA COMPILER AVAILABILITY TEST FAILED");
+
+                    console.error(compilerError);
+                }
 
             } catch (error) {
                 log("--------------------------------");
@@ -180,9 +236,42 @@
                 log("JAVA RUNTIME INITIALIZATION FAILED");
 
                 console.error(error);
-            }
 
-            button.textContent = "Reload page to test again";
+            } finally {
+                const elapsed = (
+                    (performance.now() - started) / 1000
+                ).toFixed(2);
+
+                log("");
+                log("FINAL TEST SUMMARY");
+                log("--------------------------------");
+
+                log(
+                    "Java Runtime: " +
+                    (runtimePassed ? "PASS" : "FAIL")
+                );
+
+                log(
+                    "Java Compiler: " +
+                    (
+                        compilerPassed
+                            ? "PASS"
+                            : runtimePassed
+                                ? "FAIL"
+                                : "NOT TESTED"
+                    )
+                );
+
+                log("Elapsed time: " + elapsed + " seconds");
+
+                if (runtimePassed && compilerPassed) {
+                    log("");
+                    log("ALL VERIFICATION TESTS PASSED");
+                }
+
+                button.textContent =
+                    "Reload page to test again";
+            }
         });
     </script>
 
