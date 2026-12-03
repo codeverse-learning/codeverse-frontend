@@ -1,4 +1,4 @@
-export const LANGUAGE_REGISTRY = {
+﻿export const LANGUAGE_REGISTRY = {
   python: {
     id: "python",
     label: "Python",
@@ -29,7 +29,7 @@ export const LANGUAGE_REGISTRY = {
     id: "java",
     label: "Java",
     engine: "browser",
-    enabled: false,
+    enabled: true,
     runtimeUrl:
       "https://codeverse-java-worker.vercel.app/runtime.html",
     initializationTimeout: 120000,
