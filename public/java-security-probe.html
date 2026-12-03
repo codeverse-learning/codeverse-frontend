@@ -1,15 +1,237 @@
-<meta
-    http-equiv="Content-Security-Policy"
-    content="
-        default-src 'none';
-        script-src 'unsafe-inline' 'unsafe-eval' https://cjrtnc.leaningtech.com;
-        connect-src https://cjrtnc.leaningtech.com;
-        worker-src blob: https://cjrtnc.leaningtech.com;
-        style-src 'unsafe-inline' https://cjrtnc.leaningtech.com;
-        frame-src https://cjrtnc.leaningtech.com;
-        img-src data: https://cjrtnc.leaningtech.com;
-        object-src 'none';
-        base-uri 'none';
-        form-action 'none';
-    "
->
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+
+    <meta
+        http-equiv="Content-Security-Policy"
+        content="
+            default-src 'none';
+            script-src 'unsafe-inline' 'unsafe-eval' https://cjrtnc.leaningtech.com;
+            connect-src https://cjrtnc.leaningtech.com;
+            worker-src blob: https://cjrtnc.leaningtech.com;
+            style-src 'unsafe-inline' https://cjrtnc.leaningtech.com;
+            frame-src https://cjrtnc.leaningtech.com;
+            img-src data: https://cjrtnc.leaningtech.com;
+            object-src 'none';
+            base-uri 'none';
+            form-action 'none';
+        "
+    >
+
+    <meta name="referrer" content="no-referrer">
+
+    <title>CODEVERSE Java Security Probe</title>
+</head>
+
+<body>
+    <script>
+        "use strict";
+
+        function send(text, done = false) {
+            window.parent.postMessage(
+                {
+                    probe: "cv-java",
+                    text: String(text),
+                    done: done
+                },
+                "*"
+            );
+        }
+
+        function describeError(error) {
+            if (error === null) {
+                return "Null error";
+            }
+
+            if (error === undefined) {
+                return "Undefined error";
+            }
+
+            return error.message || String(error);
+        }
+
+        function checkDenied(name, action) {
+            try {
+                action();
+
+                send("[FAIL] " + name + " accessible");
+            } catch (error) {
+                if (error.name === "SecurityError") {
+                    send("[PASS] " + name + " denied");
+                } else {
+                    send(
+                        "[INCONCLUSIVE] " +
+                        name +
+                        ": " +
+                        describeError(error)
+                    );
+                }
+            }
+        }
+
+        window.addEventListener("error", function (event) {
+            send(
+                "[ERROR] " +
+                (event.message || "Unknown script error")
+            );
+        });
+
+        window.addEventListener(
+            "unhandledrejection",
+            function (event) {
+                send(
+                    "[REJECTION] " +
+                    describeError(event.reason)
+                );
+            }
+        );
+
+        document.addEventListener(
+            "securitypolicyviolation",
+            function (event) {
+                send(
+                    "[CSP] " +
+                    event.violatedDirective +
+                    " blocked " +
+                    event.blockedURI
+                );
+            }
+        );
+
+        async function runProbe() {
+            let stage = "Sandbox verification";
+
+            try {
+                send("[INFO] Sandbox script started");
+
+                if (window.parent === window) {
+                    throw new Error(
+                        "Probe must run inside the sandbox iframe."
+                    );
+                }
+
+                checkDenied("Parent DOM", function () {
+                    return window.parent.document.body;
+                });
+
+                checkDenied("localStorage", function () {
+                    return window.localStorage.getItem("cv-probe");
+                });
+
+                checkDenied("sessionStorage", function () {
+                    return window.sessionStorage.getItem("cv-probe");
+                });
+
+                checkDenied("Cookies", function () {
+                    return document.cookie;
+                });
+
+                checkDenied("IndexedDB", function () {
+                    return window.indexedDB.open("cv-probe");
+                });
+
+                stage = "External network request";
+
+                try {
+                    await fetch("https://example.com/", {
+                        credentials: "omit",
+                        mode: "no-cors"
+                    });
+
+                    send("[FAIL] External fetch succeeded");
+                } catch (error) {
+                    send(
+                        "[INFO] External fetch rejected. " +
+                        "Check CSP diagnostics."
+                    );
+                }
+
+                stage = "CheerpJ loader";
+
+                send("[INFO] Loading CheerpJ");
+
+                await new Promise(function (resolve, reject) {
+                    const script = document.createElement("script");
+
+                    script.src =
+                        "https://cjrtnc.leaningtech.com/5.0/loader.js";
+
+                    script.onload = resolve;
+
+                    script.onerror = function () {
+                        reject(
+                            new Error("CheerpJ loader failed")
+                        );
+                    };
+
+                    document.head.appendChild(script);
+                });
+
+                send("[PASS] CheerpJ loader loaded");
+
+                stage = "Runtime initialization";
+
+                send("[INFO] Initializing Java 21");
+
+                if (typeof window.cheerpjInit !== "function") {
+                    throw new Error(
+                        "cheerpjInit is unavailable"
+                    );
+                }
+
+                await window.cheerpjInit({
+                    version: 21,
+                    status: "none"
+                });
+
+                send("[PASS] Java runtime initialized");
+
+                stage = "Library initialization";
+
+                send("[INFO] Initializing Java library");
+
+                const java = await window.cheerpjRunLibrary("");
+
+                send("[PASS] Java library initialized");
+
+                stage = "Math class access";
+
+                const math = await java.java.lang.Math;
+
+                stage = "Math invocation";
+
+                const result = Number(await math.abs(-150));
+
+                if (result === 150) {
+                    send(
+                        "[PASS] Java calculation returned 150"
+                    );
+                } else {
+                    send(
+                        "[FAIL] Unexpected result: " + result
+                    );
+                }
+
+                send(
+                    "[DONE] Compatibility probe completed. " +
+                    "This is not a security audit.",
+                    true
+                );
+
+            } catch (error) {
+                send(
+                    "[BLOCKED] Stage: " +
+                    stage +
+                    " | Error: " +
+                    describeError(error),
+                    true
+                );
+            }
+        }
+
+        runProbe();
+    </script>
+</body>
+</html>
