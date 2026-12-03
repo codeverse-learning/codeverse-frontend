@@ -11,7 +11,7 @@
 
     <meta name="referrer" content="no-referrer">
 
-    <title>CODEVERSE Java Security Test</title>
+    <title>CODEVERSE Java Runtime Test</title>
 
     <style>
         body {
@@ -65,15 +65,16 @@
 
 <body>
 
-    <h1>Java Sandbox Compatibility Test</h1>
+    <h1>Java Runtime Compatibility Test</h1>
 
     <p>
-        Fixed runtime probe only.
-        No user code is accepted.
+        Dedicated cross-origin Java runtime verification.
+        Only fixed compatibility tests are permitted.
+        Public code execution remains disabled.
     </p>
 
     <button id="run" type="button">
-        Run Java Security Test
+        Run Java Runtime Test
     </button>
 
     <pre id="output">Ready.</pre>
@@ -81,30 +82,57 @@
     <script>
         "use strict";
 
+        const APP_ORIGIN =
+            "https://codeverse-olive-three.vercel.app";
+
+        const WORKER_ORIGIN =
+            "https://codeverse-java-worker.vercel.app";
+
+        const WORKER_URL =
+            WORKER_ORIGIN + "/runtime.html";
+
         const button = document.getElementById("run");
         const output = document.getElementById("output");
 
-        button.addEventListener("click", runSecurityTest);
+        button.addEventListener(
+            "click",
+            runCompatibilityTest
+        );
 
-        function runSecurityTest() {
+        function runCompatibilityTest() {
+            if (
+                window.location.origin !== APP_ORIGIN ||
+                APP_ORIGIN === WORKER_ORIGIN
+            ) {
+                output.textContent =
+                    "[ERROR] Invalid application origin.";
+
+                return;
+            }
+
             button.disabled = true;
 
             output.textContent =
-                "Starting sandbox probe...\n";
+                "Starting CODEVERSE Java runtime test...\n\n";
 
-            const frame = document.createElement("iframe");
+            const requestId =
+                crypto.randomUUID();
+
+            const frame =
+                document.createElement("iframe");
 
             frame.setAttribute(
                 "sandbox",
-                "allow-scripts"
+                "allow-scripts allow-same-origin"
             );
 
             frame.referrerPolicy = "no-referrer";
-            frame.title = "Java sandbox probe";
+            frame.title = "CODEVERSE Java runtime";
             frame.hidden = true;
 
             let timer = null;
             let finished = false;
+            let phase = "WAITING_FOR_READY";
 
             function log(message) {
                 output.textContent +=
@@ -130,6 +158,21 @@
                 button.disabled = false;
             }
 
+            function fail(message) {
+                log("[FAIL] " + message);
+                finish();
+            }
+
+            function send(type) {
+                frame.contentWindow.postMessage(
+                    {
+                        type,
+                        requestId
+                    },
+                    WORKER_ORIGIN
+                );
+            }
+
             function receive(event) {
                 if (finished) {
                     return;
@@ -137,7 +180,7 @@
 
                 if (
                     event.source !== frame.contentWindow ||
-                    event.origin !== "null"
+                    event.origin !== WORKER_ORIGIN
                 ) {
                     return;
                 }
@@ -146,16 +189,217 @@
 
                 if (
                     !data ||
-                    data.probe !== "cv-java" ||
-                    typeof data.text !== "string"
+                    typeof data !== "object" ||
+                    data.source !== "codeverse-java-worker"
                 ) {
                     return;
                 }
 
-                log(data.text.slice(0, 1000));
+                if (data.type === "READY") {
+                    if (phase !== "WAITING_FOR_READY") {
+                        return;
+                    }
 
-                if (data.done === true) {
+                    if (
+                        data.language !== "java" ||
+                        data.publicExecutionEnabled !== false
+                    ) {
+                        fail("Invalid worker configuration.");
+                        return;
+                    }
+
+                    log("[PASS] Java worker connected.");
+                    log("[PASS] Worker origin verified.");
+                    log("[PASS] Public execution disabled.");
+
+                    phase = "WAITING_FOR_PONG";
+
+                    send("PING");
+
+                    return;
+                }
+
+                if (data.type === "RUNTIME_ERROR") {
+                    log(
+                        "[RUNTIME ERROR] " +
+                        String(data.error).slice(0, 2000)
+                    );
+
                     finish();
+                    return;
+                }
+
+                if (data.requestId !== requestId) {
+                    return;
+                }
+
+                switch (data.type) {
+                    case "PONG":
+                        if (
+                            phase !== "WAITING_FOR_PONG"
+                        ) {
+                            return;
+                        }
+
+                        if (
+                            data.language !== "java" ||
+                            data.publicExecutionEnabled !== false
+                        ) {
+                            fail("Invalid worker response.");
+                            return;
+                        }
+
+                        log(
+                            "[PASS] Two-way communication."
+                        );
+
+                        log("");
+
+                        phase = "RUNNING_TEST";
+
+                        send("RUN_COMPATIBILITY_TEST");
+
+                        break;
+
+                    case "STATUS":
+                        if (phase !== "RUNNING_TEST") {
+                            return;
+                        }
+
+                        log(
+                            "[INFO] " +
+                            String(data.message)
+                                .slice(0, 1000)
+                        );
+
+                        break;
+
+                    case "TEST_RESULT": {
+                        if (phase !== "RUNNING_TEST") {
+                            return;
+                        }
+
+                        const expectedChecks = [
+                            "Java runtime initialization",
+                            "Java version",
+                            "Java compiler availability",
+                            "Fixed Java calculation",
+                            "Parent DOM isolation"
+                        ];
+
+                        if (
+                            data.language !== "java" ||
+                            data.publicExecutionEnabled !== false ||
+                            typeof data.success !== "boolean" ||
+                            !Array.isArray(data.checks) ||
+                            data.checks.length !==
+                                expectedChecks.length
+                        ) {
+                            fail("Invalid test result.");
+                            return;
+                        }
+
+                        const validChecks =
+                            expectedChecks.every(name =>
+                                data.checks.filter(check =>
+                                    check &&
+                                    check.name === name &&
+                                    typeof check.passed === "boolean"
+                                ).length === 1
+                            );
+
+                        if (!validChecks) {
+                            fail("Missing or invalid checks.");
+                            return;
+                        }
+
+                        log("");
+                        log("----- TEST RESULTS -----");
+
+                        for (const check of data.checks) {
+                            const result = check.passed
+                                ? "[PASS] "
+                                : "[FAIL] ";
+
+                            let value = "";
+
+                            if (
+                                typeof check.value === "string" ||
+                                typeof check.value === "number"
+                            ) {
+                                value =
+                                    ": " +
+                                    String(check.value)
+                                        .slice(0, 200);
+                            }
+
+                            log(
+                                result +
+                                check.name +
+                                value
+                            );
+                        }
+
+                        const passed = data.checks.filter(
+                            check => check.passed
+                        ).length;
+
+                        const success =
+                            data.success === true &&
+                            passed === expectedChecks.length;
+
+                        log("");
+                        log(
+                            "Passed: " +
+                            passed +
+                            "/" +
+                            expectedChecks.length
+                        );
+
+                        if (
+                            Number.isFinite(data.durationMs) &&
+                            data.durationMs >= 0
+                        ) {
+                            log(
+                                "Duration: " +
+                                (data.durationMs / 1000)
+                                    .toFixed(2) +
+                                " seconds"
+                            );
+                        }
+
+                        log("");
+
+                        if (success) {
+                            log(
+                                "JAVA RUNTIME COMPATIBILITY: PASS"
+                            );
+                        } else {
+                            log(
+                                "JAVA RUNTIME COMPATIBILITY: FAIL"
+                            );
+                        }
+
+                        log(
+                            "Public Java execution: DISABLED"
+                        );
+
+                        log(
+                            "Full security verification: PENDING"
+                        );
+
+                        finish();
+
+                        break;
+                    }
+
+                    case "ERROR":
+                        fail(
+                            String(data.error)
+                                .slice(0, 2000)
+                        );
+
+                        break;
                 }
             }
 
@@ -164,27 +408,30 @@
                 receive
             );
 
-            frame.addEventListener("load", function () {
-                log(
-                    "[INFO] Sandbox document load event"
-                );
-            });
+            frame.addEventListener(
+                "load",
+                function () {
+                    log(
+                        "[INFO] Worker document loaded."
+                    );
+                }
+            );
 
-            frame.addEventListener("error", function () {
-                log(
-                    "[ERROR] Sandbox document loading failed"
-                );
-
-                finish();
-            });
-
-            frame.src = "./java-security-probe.html";
+            frame.addEventListener(
+                "error",
+                function () {
+                    fail("Unable to load Java worker.");
+                }
+            );
 
             timer = setTimeout(function () {
+                log("");
                 log(
-                    "[TIMEOUT] Probe did not finish " +
+                    "[TIMEOUT] Test did not finish " +
                     "within 120 seconds."
                 );
+
+                log("Last phase: " + phase);
 
                 log(
                     "This is not a hard execution limit."
@@ -193,6 +440,8 @@
                 finish();
 
             }, 120000);
+
+            frame.src = WORKER_URL;
 
             document.body.appendChild(frame);
         }
