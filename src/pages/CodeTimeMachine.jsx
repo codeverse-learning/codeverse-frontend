@@ -1,4 +1,4 @@
-import { useEffect, useState, useRef } from "react";
+﻿import { useEffect, useState, useRef } from "react";
 import { executeCode } from "../services/execution/executionService";
 import { getLanguageConfig } from "../services/execution/languageRegistry";
 import { useNavigate, useSearchParams } from "react-router-dom";
@@ -213,7 +213,7 @@ export default function CodeTimeMachine() {
       <main className="mx-auto max-w-7xl px-5 py-9 md:px-10">
         <div className="mb-8">
           <span className="inline-flex items-center gap-2 rounded-full border border-purple-500/25 bg-purple-500/10 px-3 py-1.5 text-xs text-purple-300">
-            <Sparkles size={14} /> LIVE CODE TRACING · PYTHON / JAVASCRIPT / JAVA / C / C++ / C# / PHP / DART
+            <Sparkles size={14} /> LIVE CODE TRACING Â· PYTHON / JAVASCRIPT / JAVA / C / C++ / C# / PHP / DART
           </span>
           <h1 className="mt-4 text-3xl font-bold md:text-4xl">AI Code <span className="text-purple-400">Time Machine</span></h1>
           <p className="mt-3 max-w-2xl text-sm leading-7 text-gray-400">
@@ -244,6 +244,21 @@ export default function CodeTimeMachine() {
           <p className="mt-3 flex items-center gap-2 text-xs text-gray-400"><LockKeyhole size={13} /> {getLanguageConfig(language)?.enabled ? `${getLanguageConfig(language).label} browser execution (Beta).` : `${getLanguageConfig(language)?.label || language} execution is currently unavailable.`}</p>
         </div>
 
+        {language === "java" && (
+          <div className="mb-5 flex flex-wrap items-center gap-2 text-xs text-gray-500">
+            <span>Java runtime powered by</span>
+            <a
+              href="https://cheerpj.com/"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="font-medium text-purple-400 transition hover:text-purple-300 hover:underline"
+            >
+              CheerpJ
+            </a>
+            <span>by Leaning Technologies.</span>
+          </div>
+        )}
+
         <div className="mb-6 flex flex-wrap items-center gap-3">
           <span className="text-sm text-gray-400">Try an example:</span>
           {Object.entries(EXAMPLES).map(([key, item]) => (
@@ -258,7 +273,7 @@ export default function CodeTimeMachine() {
           <section className="overflow-hidden rounded-2xl border border-white/10 bg-[#11111f]">
             <div className="flex items-center justify-between border-b border-white/10 px-5 py-4">
               <span className="flex items-center gap-2 text-sm font-semibold"><Code2 size={17} className="text-purple-400" /> {language === "python" ? "main.py" : language === "javascript" ? "main.js" : language === "java" ? "Main.java" : language === "c" ? "main.c" : language === "cpp" ? "main.cpp" : language === "csharp" ? "Program.cs" : language === "php" ? "main.php" : language === "dart" ? "main.dart" : "main.txt"}</span>
-              <span className="text-xs text-gray-500">{LANGUAGES.find((item) => item.id === language)?.label} · Editable code</span>
+              <span className="text-xs text-gray-500">{LANGUAGES.find((item) => item.id === language)?.label} Â· Editable code</span>
             </div>
             <div className="p-4 md:p-6">
               <div className="relative min-h-56 overflow-x-auto rounded-xl bg-[#090914] font-mono text-sm leading-8">
@@ -268,7 +283,7 @@ export default function CodeTimeMachine() {
                       <div key={index} className={`flex min-w-max gap-4 rounded-lg border-l-2 px-3 ${!isCompleted && index + 1 === current?.lineNumber ? "border-purple-400 bg-purple-500/20 text-purple-100" : "border-transparent text-gray-400"}`}>
                         <span className="w-6 shrink-0 select-none text-right text-gray-600">{index + 1}</span>
                         <span className="whitespace-pre">{line || " "}</span>
-                        {!isCompleted && index + 1 === current?.lineNumber && <span className="ml-auto text-xs text-purple-400">●</span>}
+                        {!isCompleted && index + 1 === current?.lineNumber && <span className="ml-auto text-xs text-purple-400">â—</span>}
                       </div>
                     ))}
                   </div>
@@ -302,12 +317,12 @@ export default function CodeTimeMachine() {
 
             <div className="border-t border-white/10 p-5">
               <div className="mb-4 flex flex-wrap items-center justify-between gap-2 text-sm">
-                <span className="text-purple-300">{steps.length ? hasStarted ? `Execution step ${stepIndex + 1} / ${steps.length}` : "Trace ready — press Play" : "Run code to generate execution steps"}</span>
+                <span className="text-purple-300">{steps.length ? hasStarted ? `Execution step ${stepIndex + 1} / ${steps.length}` : "Trace ready â€” press Play" : "Run code to generate execution steps"}</span>
                 <span className="text-xs text-gray-500">{isCompleted ? "Completed" : current ? `Line ${current.lineNumber}` : "No active step"}</span>
               </div>
               {isCompleted && (
                 <div role="status" className="mb-4 flex items-center gap-3 rounded-xl border border-green-500/30 bg-green-500/10 px-4 py-3">
-                  <span className="text-green-400" aria-hidden="true">✓</span>
+                  <span className="text-green-400" aria-hidden="true">âœ“</span>
                   <div>
                     <p className="text-sm font-semibold text-green-300">Execution Completed</p>
                     <p className="text-xs text-gray-400">Your program finished successfully. Final trace snapshot is displayed.</p>
@@ -327,10 +342,10 @@ export default function CodeTimeMachine() {
                   onChange={(event) => setSpeed(Number(event.target.value))}
                   className="rounded-lg border border-white/10 bg-[#090914] px-3 py-2 text-xs text-gray-200"
                 >
-                  <option value={0.5}>0.5× Slow</option>
-                  <option value={1}>1× Normal</option>
-                  <option value={1.5}>1.5×</option>
-                  <option value={2}>2× Fast</option>
+                  <option value={0.5}>0.5Ã— Slow</option>
+                  <option value={1}>1Ã— Normal</option>
+                  <option value={1.5}>1.5Ã—</option>
+                  <option value={2}>2Ã— Fast</option>
                 </select>
               </div>
               <div className="flex flex-wrap items-center gap-2">
@@ -350,7 +365,7 @@ export default function CodeTimeMachine() {
                     <Clock3 size={17} className="text-purple-400" /> Execution Timeline
                   </h2>
                   <span className="text-xs text-gray-500">
-                    {steps.length ? `${steps.length} snapshots · click to jump` : "Run code to view the timeline"}
+                    {steps.length ? `${steps.length} snapshots Â· click to jump` : "Run code to view the timeline"}
                   </span>
                 </div>
                 {steps.length ? (
@@ -382,7 +397,7 @@ export default function CodeTimeMachine() {
                           <span className={`mb-2 flex h-7 w-7 items-center justify-center rounded-full text-xs font-bold ${
                             selected ? "bg-purple-500 text-white" : completed ? "bg-green-500/20 text-green-300" : "bg-white/10 text-gray-300"
                           }`}>
-                            {completed ? "✓" : index + 1}
+                            {completed ? "âœ“" : index + 1}
                           </span>
                           <span className={`block text-xs font-semibold ${completed ? "text-green-300" : selected ? "text-purple-200" : "text-gray-300"}`}>
                             {completed ? "Completed" : `Line ${step.lineNumber}`}
@@ -412,7 +427,7 @@ export default function CodeTimeMachine() {
             <section className="rounded-2xl border border-white/10 bg-[#11111f] p-5">
               <h2 className="mb-4 flex items-center gap-2 font-semibold"><Database size={18} className="text-purple-400" /> Variable Inspector</h2>
               <p className="mb-3 text-xs text-gray-500">
-                {current ? `${variableEntries.length} variables · ${changedCount} updates since previous step` : "Press Play to inspect variables"}
+                {current ? `${variableEntries.length} variables Â· ${changedCount} updates since previous step` : "Press Play to inspect variables"}
               </p>
               <div className="space-y-2">
                 {variableEntries.length ? variableEntries.map(({ name, value, oldValue, change }) => (
@@ -438,7 +453,7 @@ export default function CodeTimeMachine() {
                     {change === "changed" && (
                       <p className="mt-2 break-all font-mono text-xs text-gray-400">
                         <span className="text-red-300">{formatVariable(oldValue)}</span>
-                        <span className="mx-2">→</span>
+                        <span className="mx-2">â†’</span>
                         <span className="text-green-300">{formatVariable(value)}</span>
                       </p>
                     )}
@@ -481,3 +496,4 @@ export default function CodeTimeMachine() {
     </div>
   );
 }
+
