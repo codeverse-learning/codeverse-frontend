@@ -10,6 +10,7 @@
     "preview": "vite preview"
   },
   "dependencies": {
+    "@bjorn3/browser_wasi_shim": "^0.4.2",
     "@codesandbox/sandpack-react": "^2.20.0",
     "@monaco-editor/react": "^4.7.0",
     "@php-wasm/universal": "3.1.54",
@@ -19,6 +20,7 @@
     "acorn": "^8.19.0",
     "acorn-walk": "^8.3.5",
     "axios": "^1.21.1",
+    "browsercc": "^0.1.1",
     "framer-motion": "^14.14.0",
     "lucide-react": "^1.74.0",
     "magic-string": "^1.4.5",
@@ -28,7 +30,9 @@
     "react-dom": "^19.3.1",
     "react-markdown": "^10.1.0",
     "react-router-dom": "^7.18.5",
-    "tailwindcss": "^4.3.5"
+    "tailwindcss": "^4.3.5",
+    "tree-sitter-wasms": "0.1.13",
+    "web-tree-sitter": "0.25.10"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

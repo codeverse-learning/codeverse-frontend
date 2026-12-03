@@ -1,0 +1,280 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+
+    <meta
+        http-equiv="Content-Security-Policy"
+        content="
+            default-src 'none';
+            script-src 'unsafe-inline' 'wasm-unsafe-eval'
+                https://codeverse-olive-three.vercel.app/runtimes/csharp/;
+            worker-src blob:;
+            connect-src
+                https://codeverse-olive-three.vercel.app/sandbox/csharp-worker.js
+                https://codeverse-olive-three.vercel.app/runtimes/csharp/;
+            object-src 'none';
+            base-uri 'none';
+            form-action 'none';
+            frame-src 'none';
+        "
+    >
+
+    <title>Codeverse C# Sandbox</title>
+</head>
+
+<body>
+<script>
+(() => {
+    "use strict";
+
+    const APP_ORIGIN =
+        "https://codeverse-olive-three.vercel.app";
+
+    const WORKER_URL =
+        `${APP_ORIGIN}/sandbox/csharp-worker.js`;
+
+    const INITIALIZATION_TIMEOUT = 180000;
+    const EXECUTION_TIMEOUT = 60000;
+    const MAX_CODE_LENGTH = 10000;
+
+    let worker = null;
+    let blobUrl = null;
+    let timer = null;
+    let started = false;
+    let finished = false;
+
+    function send(data) {
+        window.parent.postMessage(
+            data,
+            APP_ORIGIN
+        );
+    }
+
+    function cleanup() {
+        clearTimeout(timer);
+
+        if (worker) {
+            worker.terminate();
+            worker = null;
+        }
+
+        if (blobUrl) {
+            URL.revokeObjectURL(blobUrl);
+            blobUrl = null;
+        }
+    }
+
+    function fail(message) {
+        if (finished) return;
+
+        finished = true;
+
+        cleanup();
+
+        send({
+            type: "ERROR",
+            language: "csharp",
+            error: String(message).slice(0, 2000)
+        });
+    }
+
+    function setTimeoutLimit(duration, message) {
+        clearTimeout(timer);
+
+        timer = setTimeout(() => {
+            fail(message);
+        }, duration);
+    }
+
+    async function execute(code) {
+        setTimeoutLimit(
+            INITIALIZATION_TIMEOUT,
+            "C# runtime initialization timed out."
+        );
+
+        try {
+            const response = await fetch(
+                WORKER_URL,
+                {
+                    credentials: "omit",
+                    redirect: "error"
+                }
+            );
+
+            if (!response.ok) {
+                throw new Error(
+                    "Unable to load C# execution worker."
+                );
+            }
+
+            const source = await response.text();
+
+            if (finished) return;
+
+            if (source.length > 2000000) {
+                throw new Error(
+                    "C# worker exceeds the permitted size."
+                );
+            }
+
+            blobUrl = URL.createObjectURL(
+                new Blob(
+                    [source],
+                    {
+                        type: "text/javascript"
+                    }
+                )
+            );
+
+            worker = new Worker(
+                blobUrl,
+                {
+                    type: "module",
+                    name: "codeverse-csharp"
+                }
+            );
+
+            let workerReady = false;
+
+            worker.onmessage = (event) => {
+                if (finished) return;
+
+                const data = event.data;
+
+                if (!data) return;
+
+                if (data.type === "READY") {
+                    if (workerReady) return;
+
+                    workerReady = true;
+
+                    worker.postMessage({
+                        type: "EXECUTE",
+                        language: "csharp",
+                        code
+                    });
+
+                    return;
+                }
+
+                if (data.language !== "csharp") {
+                    return;
+                }
+
+                if (data.type === "STATUS") {
+                    if (data.phase === "EXECUTING") {
+                        setTimeoutLimit(
+                            EXECUTION_TIMEOUT,
+                            "C# compilation or execution timed out."
+                        );
+                    }
+
+                    send({
+                        type: "STATUS",
+                        language: "csharp",
+                        phase: data.phase,
+                        message: String(
+                            data.message || ""
+                        ).slice(0, 500)
+                    });
+
+                    return;
+                }
+
+                if (data.type === "RESULT") {
+                    finished = true;
+
+                    const result = data.result;
+
+                    cleanup();
+
+                    send({
+                        type: "RESULT",
+                        language: "csharp",
+                        data: result
+                    });
+
+                    return;
+                }
+
+                if (data.type === "ERROR") {
+                    fail(
+                        data.error ||
+                        "C# execution failed."
+                    );
+                }
+            };
+
+            worker.onerror = (event) => {
+                fail(
+                    event.message ||
+                    "C# runtime worker failed."
+                );
+            };
+
+            worker.onmessageerror = () => {
+                fail(
+                    "Invalid C# worker response."
+                );
+            };
+
+        } catch (error) {
+            fail(
+                error.message ||
+                "Unable to initialize C# runtime."
+            );
+        }
+    }
+
+    window.addEventListener(
+        "message",
+        (event) => {
+            if (
+                event.source !== window.parent ||
+                event.origin !== APP_ORIGIN ||
+                started ||
+                finished
+            ) {
+                return;
+            }
+
+            const data = event.data;
+
+            if (
+                !data ||
+                data.type !== "EXECUTE" ||
+                data.language !== "csharp"
+            ) {
+                return;
+            }
+
+            started = true;
+
+            if (
+                typeof data.code !== "string" ||
+                !data.code.trim() ||
+                data.code.length > MAX_CODE_LENGTH
+            ) {
+                fail("Invalid C# source code.");
+                return;
+            }
+
+            execute(data.code);
+        }
+    );
+
+    window.addEventListener(
+        "pagehide",
+        cleanup
+    );
+
+    send({
+        type: "READY",
+        languages: ["csharp"]
+    });
+})();
+</script>
+</body>
+</html>

@@ -1,4 +1,5 @@
-﻿export const LANGUAGE_REGISTRY = {
+﻿
+export const LANGUAGE_REGISTRY = {
   python: {
     id: "python",
     label: "Python",
@@ -41,22 +42,38 @@
   c: {
     id: "c",
     label: "C",
-    engine: "server",
+    engine: "browser",
     enabled: false,
+    sandboxFile: "cpp-runtime-sandbox.html",
+    initializationTimeout: 180000,
+    executionTimeout: 15000,
+    maxCodeLength: 10000,
+    maxSteps: 501,
   },
 
   cpp: {
     id: "cpp",
     label: "C++",
-    engine: "server",
+    engine: "browser",
     enabled: false,
+    sandboxFile: "cpp-runtime-sandbox.html",
+    initializationTimeout: 180000,
+    executionTimeout: 15000,
+    maxCodeLength: 10000,
+    maxSteps: 501,
   },
 
   csharp: {
     id: "csharp",
     label: "C#",
-    engine: "server",
+    engine: "browser",
     enabled: false,
+    workerFile: "csharp-worker.js",
+    sandboxFile: "csharp-runtime-sandbox.html",
+    initializationTimeout: 185000,
+    executionTimeout: 65000,
+    maxCodeLength: 10000,
+    maxSteps: 500,
   },
 
   php: {
@@ -93,14 +110,11 @@ export function getLanguageConfig(language) {
 }
 
 export function isLanguageAvailable(language) {
-  return getLanguageConfig(language)
-    ?.enabled === true;
+  return getLanguageConfig(language)?.enabled === true;
 }
 
 export function getAvailableLanguages() {
-  return Object.values(
-    LANGUAGE_REGISTRY
-  ).filter(
+  return Object.values(LANGUAGE_REGISTRY).filter(
     (language) => language.enabled
   );
 }

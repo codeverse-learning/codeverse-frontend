@@ -1,0 +1,8 @@
+﻿{
+    "maxCodeLength":  10000,
+    "loader":  "dotnet.850i6q1dif.js",
+    "language":  "csharp",
+    "maxOutputLength":  10000,
+    "maxSteps":  500,
+    "runtime":  "dotnet-wasm"
+}

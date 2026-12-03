@@ -1,3 +1,4 @@
+
 import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
@@ -84,6 +85,8 @@ export default defineConfig({
     "**/*.wasm",
     "**/*.data",
     "**/*.dat",
+    "**/*.tar",
+    "**/*.pch",
   ],
 
   build: {

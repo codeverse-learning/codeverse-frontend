@@ -1,33 +1,21 @@
+
 import {
   getLanguageConfig,
   getAvailableLanguages,
   isLanguageAvailable,
 } from "./languageRegistry";
 
-import {
-  executeInSandbox
-} from "./sandboxExecution";
+import { executeInSandbox } from "./sandboxExecution";
 
-export async function executeCode(
-  language,
-  code
-) {
-  const config =
-    getLanguageConfig(language);
+export async function executeCode(language, code) {
+  const config = getLanguageConfig(language);
 
   if (!config) {
-    throw new Error(
-      "Unsupported programming language."
-    );
+    throw new Error("Unsupported programming language.");
   }
 
-  if (
-    typeof code !== "string" ||
-    !code.trim()
-  ) {
-    throw new Error(
-      "Code cannot be empty."
-    );
+  if (typeof code !== "string" || !code.trim()) {
+    throw new Error("Code cannot be empty.");
   }
 
   if (!config.enabled) {
@@ -47,25 +35,43 @@ export async function executeCode(
 
   switch (config.engine) {
     case "browser": {
-      // PHP WebAssembly execution
-
       if (config.id === "php") {
-        const { executePHP } =
-          await import("./phpExecution");
+        const { executePHP } = await import(
+          "./phpExecution"
+        );
 
         return await executePHP(code);
       }
 
-      // Java browser runtime execution
-
       if (config.id === "java") {
-        const { executeJava } =
-          await import("./javaExecution");
+        const { executeJava } = await import(
+          "./javaExecution"
+        );
 
         return await executeJava(code);
       }
 
-      // Python and JavaScript execution
+      if (
+        config.id === "c" ||
+        config.id === "cpp"
+      ) {
+        const { executeCpp } = await import(
+          "./cppExecution"
+        );
+
+        return await executeCpp(
+          config.id,
+          code
+        );
+      }
+
+      if (config.id === "csharp") {
+        const { executeCSharp } = await import(
+          "./csharpExecution"
+        );
+
+        return await executeCSharp(code);
+      }
 
       return await executeInSandbox(
         code,
@@ -86,16 +92,14 @@ export async function executeCode(
 }
 
 export function getExecutionInfo(language) {
-  const config =
-    getLanguageConfig(language);
+  const config = getLanguageConfig(language);
 
   if (!config) {
     return {
       supported: false,
       available: false,
       engine: null,
-      message:
-        "Unsupported programming language.",
+      message: "Unsupported programming language.",
     };
   }
 
@@ -105,7 +109,6 @@ export function getExecutionInfo(language) {
     language: config.id,
     label: config.label,
     engine: config.engine,
-
     message: config.enabled
       ? `${config.label} execution is available.`
       : `${config.label} execution is under development.`,

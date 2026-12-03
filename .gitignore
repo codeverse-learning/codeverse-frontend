@@ -29,3 +29,12 @@ dist-ssr
 !.env.example
 # Dart WASM compiler binary
 /public/dartpad-sdk/worker.wasm
+
+# .NET runtime build artifacts
+/runtimes/**/bin/
+/runtimes/**/obj/
+/runtimes/**/.vs/
+/runtimes/**/publish/
+
+# Local runtime assets
+/.local-runtimes/

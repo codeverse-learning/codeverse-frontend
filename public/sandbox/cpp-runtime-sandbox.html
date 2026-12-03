@@ -1,0 +1,355 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="referrer" content="no-referrer" />
+
+  <meta
+    http-equiv="Content-Security-Policy"
+    content="
+      default-src 'none';
+      script-src 'unsafe-inline' 'wasm-unsafe-eval';
+      worker-src blob:;
+      connect-src https://codeverse-olive-three.vercel.app/assets/;
+      object-src 'none';
+      base-uri 'none';
+      form-action 'none';
+      frame-src 'none';
+    "
+  />
+
+  <title>CODEVERSE C/C++ Runtime Sandbox</title>
+</head>
+
+<body>
+<script>
+(() => {
+  "use strict";
+
+  const APP_ORIGIN =
+    "https://codeverse-olive-three.vercel.app";
+
+  const LANGUAGES = ["c", "cpp"];
+
+  const INITIALIZATION_TIMEOUT = 180000;
+  const EXECUTION_TIMEOUT = 15000;
+  const MAX_CODE_LENGTH = 10000;
+  const MAX_WORKER_LENGTH = 2000000;
+
+  const parentWindow = window.parent;
+
+  if (parentWindow === window) return;
+
+  let worker = null;
+  let blobUrl = null;
+  let timer = null;
+  let controller = null;
+
+  let started = false;
+  let finished = false;
+  let executing = false;
+  let language = null;
+
+  function send(message) {
+    parentWindow.postMessage(
+      message,
+      APP_ORIGIN
+    );
+  }
+
+  function status(phase, message) {
+    send({
+      type: "STATUS",
+      language,
+      phase,
+      message: String(message).slice(0, 500)
+    });
+  }
+
+  function cleanup() {
+    clearTimeout(timer);
+
+    if (controller) {
+      controller.abort();
+      controller = null;
+    }
+
+    if (worker) {
+      worker.terminate();
+      worker = null;
+    }
+
+    if (blobUrl) {
+      URL.revokeObjectURL(blobUrl);
+      blobUrl = null;
+    }
+  }
+
+  function finish(message) {
+    if (finished) return;
+
+    finished = true;
+
+    cleanup();
+    send(message);
+  }
+
+  function fail(message) {
+    finish({
+      type: "ERROR",
+      language,
+      message: String(message).slice(0, 2000)
+    });
+  }
+
+  function setLimit(duration, message) {
+    clearTimeout(timer);
+
+    timer = setTimeout(
+      () => fail(message),
+      duration
+    );
+  }
+
+  function validateWorkerUrl(value) {
+    if (typeof value !== "string") {
+      return null;
+    }
+
+    try {
+      const url = new URL(value);
+
+      if (
+        url.origin !== APP_ORIGIN ||
+        url.username ||
+        url.password ||
+        url.search ||
+        url.hash
+      ) {
+        return null;
+      }
+
+      if (
+        !/^\/assets\/cppWorker-[a-zA-Z0-9_-]+\.js$/
+          .test(url.pathname)
+      ) {
+        return null;
+      }
+
+      return url.href;
+
+    } catch {
+      return null;
+    }
+  }
+
+  window.addEventListener(
+    "message",
+    async (event) => {
+      if (
+        event.source !== parentWindow ||
+        event.origin !== APP_ORIGIN ||
+        started ||
+        finished
+      ) {
+        return;
+      }
+
+      const message = event.data;
+
+      if (
+        !message ||
+        message.type !== "EXECUTE" ||
+        !LANGUAGES.includes(message.language)
+      ) {
+        return;
+      }
+
+      started = true;
+      language = message.language;
+
+      const code = message.code;
+
+      if (
+        typeof code !== "string" ||
+        !code.trim() ||
+        code.length > MAX_CODE_LENGTH
+      ) {
+        fail("Invalid source code.");
+        return;
+      }
+
+      const workerUrl =
+        validateWorkerUrl(message.workerUrl);
+
+      if (!workerUrl) {
+        fail("Invalid C/C++ worker URL.");
+        return;
+      }
+
+      setLimit(
+        INITIALIZATION_TIMEOUT,
+        "C/C++ compiler initialization or compilation timed out."
+      );
+
+      try {
+        controller = new AbortController();
+
+        status(
+          "INITIALIZING",
+          "Downloading C/C++ compiler worker..."
+        );
+
+        const response = await fetch(workerUrl, {
+          mode: "cors",
+          credentials: "omit",
+          redirect: "error",
+          signal: controller.signal
+        });
+
+        if (!response.ok) {
+          throw new Error(
+            "Compiler worker download failed: HTTP " +
+            response.status
+          );
+        }
+
+        let source = await response.text();
+
+        if (finished) return;
+
+        if (
+          !source.trim() ||
+          source.length > MAX_WORKER_LENGTH ||
+          source.trimStart().startsWith("<")
+        ) {
+          throw new Error(
+            "Invalid compiler worker bundle."
+          );
+        }
+
+        source = source.replace(
+          /\/assets\/[a-zA-Z0-9_.-]+\.(?:wasm|tar|pch)\b/g,
+          (path) => APP_ORIGIN + path
+        );
+
+        blobUrl = URL.createObjectURL(
+          new Blob(
+            [source],
+            { type: "application/javascript" }
+          )
+        );
+
+        worker = new Worker(blobUrl, {
+          name: "codeverse-cpp-runtime"
+        });
+
+        worker.onmessage = (event) => {
+          if (finished) return;
+
+          const data = event.data;
+
+          if (
+            !data ||
+            typeof data !== "object"
+          ) {
+            return;
+          }
+
+          if (data.type === "STATUS") {
+            if (
+              data.phase === "EXECUTING" &&
+              !executing
+            ) {
+              executing = true;
+
+              setLimit(
+                EXECUTION_TIMEOUT,
+                "Maximum execution time exceeded."
+              );
+            }
+
+            status(
+              data.phase,
+              data.message
+            );
+
+            return;
+          }
+
+          if (data.type === "RESULT") {
+            const result = data.result;
+
+            if (
+              data.language !== language ||
+              !result ||
+              result.language !== language ||
+              typeof result.success !== "boolean" ||
+              typeof result.output !== "string" ||
+              result.output.length > 10000 ||
+              !Array.isArray(result.steps) ||
+              result.steps.length > 501
+            ) {
+              fail("Invalid execution response.");
+              return;
+            }
+
+            finish({
+              type: "RESULT",
+              language,
+              data: result
+            });
+
+            return;
+          }
+
+          if (data.type === "ERROR") {
+            fail(
+              data.error ||
+              "C/C++ execution failed."
+            );
+          }
+        };
+
+        worker.onerror = (event) => {
+          fail(
+            event.message ||
+            "Unable to initialize compiler worker."
+          );
+        };
+
+        worker.onmessageerror = () => {
+          fail("Invalid compiler worker message.");
+        };
+
+        worker.postMessage({
+          type: "EXECUTE",
+          language,
+          code
+        });
+
+      } catch (error) {
+        if (!finished) {
+          fail(
+            error.message ||
+            "Unable to initialize C/C++ sandbox."
+          );
+        }
+      }
+    }
+  );
+
+  window.addEventListener(
+    "pagehide",
+    cleanup
+  );
+
+  send({
+    type: "READY",
+    languages: LANGUAGES
+  });
+})();
+</script>
+</body>
+</html>

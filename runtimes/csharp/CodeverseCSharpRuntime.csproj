@@ -1,0 +1,59 @@
+
+<Project Sdk="Microsoft.NET.Sdk.BlazorWebAssembly">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+
+    <OverrideHtmlAssetPlaceholders>true</OverrideHtmlAssetPlaceholders>
+
+    <PublishTrimmed>false</PublishTrimmed>
+    <RunAOTCompilation>false</RunAOTCompilation>
+
+    <BlazorWebAssemblyLoadAllGlobalizationData>true</BlazorWebAssemblyLoadAllGlobalizationData>
+
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference
+      Include="Microsoft.AspNetCore.Components.WebAssembly"
+      Version="10.0.9" />
+
+    <PackageReference
+      Include="Microsoft.AspNetCore.Components.WebAssembly.DevServer"
+      Version="10.0.9"
+      PrivateAssets="all" />
+
+    <PackageReference
+      Include="Microsoft.CodeAnalysis.CSharp"
+      Version="5.12.0" />
+  </ItemGroup>
+
+  <Target
+    Name="PrepareCompilerReferences"
+    BeforeTargets="AssignTargetPaths"
+    DependsOnTargets="ResolveReferences">
+
+    <ItemGroup>
+      <CompilerReference
+        Include="@(ReferencePath)"
+        Condition="
+          '%(ReferencePath.Filename)' == 'System.Runtime' Or
+          '%(ReferencePath.Filename)' == 'System.Console' Or
+          '%(ReferencePath.Filename)' == 'System.Collections' Or
+          '%(ReferencePath.Filename)' == 'System.Linq' Or
+          '%(ReferencePath.Filename)' == 'System.Runtime.Extensions' Or
+          '%(ReferencePath.Filename)' == 'netstandard'
+        " />
+
+      <EmbeddedResource Include="@(CompilerReference)">
+        <LogicalName>CompilerReferences.%(Filename)%(Extension)</LogicalName>
+      </EmbeddedResource>
+    </ItemGroup>
+
+  </Target>
+
+</Project>
