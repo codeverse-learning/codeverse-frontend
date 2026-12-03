@@ -1,5 +1,4 @@
-﻿
-export const LANGUAGE_REGISTRY = {
+﻿export const LANGUAGE_REGISTRY = {
   python: {
     id: "python",
     label: "Python",
@@ -43,7 +42,7 @@ export const LANGUAGE_REGISTRY = {
     id: "c",
     label: "C",
     engine: "browser",
-    enabled: false,
+    enabled: true,
     sandboxFile: "cpp-runtime-sandbox.html",
     initializationTimeout: 180000,
     executionTimeout: 15000,
@@ -55,7 +54,7 @@ export const LANGUAGE_REGISTRY = {
     id: "cpp",
     label: "C++",
     engine: "browser",
-    enabled: false,
+    enabled: true,
     sandboxFile: "cpp-runtime-sandbox.html",
     initializationTimeout: 180000,
     executionTimeout: 15000,
@@ -67,7 +66,7 @@ export const LANGUAGE_REGISTRY = {
     id: "csharp",
     label: "C#",
     engine: "browser",
-    enabled: false,
+    enabled: true,
     workerFile: "csharp-worker.js",
     sandboxFile: "csharp-runtime-sandbox.html",
     initializationTimeout: 185000,
