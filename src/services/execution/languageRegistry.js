@@ -28,8 +28,14 @@ export const LANGUAGE_REGISTRY = {
   java: {
     id: "java",
     label: "Java",
-    engine: "server",
+    engine: "browser",
     enabled: false,
+    runtimeUrl:
+      "https://codeverse-java-worker.vercel.app/runtime.html",
+    initializationTimeout: 120000,
+    executionTimeout: 20000,
+    maxCodeLength: 10000,
+    maxSteps: 500,
   },
 
   c: {
@@ -87,11 +93,14 @@ export function getLanguageConfig(language) {
 }
 
 export function isLanguageAvailable(language) {
-  return getLanguageConfig(language)?.enabled === true;
+  return getLanguageConfig(language)
+    ?.enabled === true;
 }
 
 export function getAvailableLanguages() {
-  return Object.values(LANGUAGE_REGISTRY).filter(
+  return Object.values(
+    LANGUAGE_REGISTRY
+  ).filter(
     (language) => language.enabled
   );
 }

@@ -4,10 +4,16 @@ import {
   isLanguageAvailable,
 } from "./languageRegistry";
 
-import { executeInSandbox } from "./sandboxExecution";
+import {
+  executeInSandbox
+} from "./sandboxExecution";
 
-export async function executeCode(language, code) {
-  const config = getLanguageConfig(language);
+export async function executeCode(
+  language,
+  code
+) {
+  const config =
+    getLanguageConfig(language);
 
   if (!config) {
     throw new Error(
@@ -41,13 +47,25 @@ export async function executeCode(language, code) {
 
   switch (config.engine) {
     case "browser": {
+      // PHP WebAssembly execution
+
       if (config.id === "php") {
-        const { executePHP } = await import(
-          "./phpExecution"
-        );
+        const { executePHP } =
+          await import("./phpExecution");
 
         return await executePHP(code);
       }
+
+      // Java browser runtime execution
+
+      if (config.id === "java") {
+        const { executeJava } =
+          await import("./javaExecution");
+
+        return await executeJava(code);
+      }
+
+      // Python and JavaScript execution
 
       return await executeInSandbox(
         code,
@@ -68,14 +86,16 @@ export async function executeCode(language, code) {
 }
 
 export function getExecutionInfo(language) {
-  const config = getLanguageConfig(language);
+  const config =
+    getLanguageConfig(language);
 
   if (!config) {
     return {
       supported: false,
       available: false,
       engine: null,
-      message: "Unsupported programming language.",
+      message:
+        "Unsupported programming language.",
     };
   }
 
