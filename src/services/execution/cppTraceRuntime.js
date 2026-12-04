@@ -1,4 +1,3 @@
-
 export const CPP_TRACE_PREFIX =
   "__CODEVERSE_TRACE__:";
 
@@ -6,10 +5,41 @@ export function createCppTraceRuntime() {
   return `
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 #include <math.h>
 
 static unsigned int cvtrace_step = 0;
 static int cvtrace_first = 1;
+
+static char cvtrace_buffer[32768];
+static size_t cvtrace_length = 0;
+
+static void cvtrace_append(const char *text) {
+    size_t length = strlen(text);
+
+    if (
+        cvtrace_length + length >=
+        sizeof(cvtrace_buffer)
+    ) {
+        fprintf(
+            stderr,
+            "__CODEVERSE_TRACE_LIMIT__\\n"
+        );
+
+        fflush(stderr);
+        exit(124);
+    }
+
+    memcpy(
+        cvtrace_buffer + cvtrace_length,
+        text,
+        length
+    );
+
+    cvtrace_length += length;
+
+    cvtrace_buffer[cvtrace_length] = '\\0';
+}
 
 static void cvtrace_begin(int line) {
     fflush(stdout);
@@ -27,16 +57,23 @@ static void cvtrace_begin(int line) {
     }
 
     cvtrace_first = 1;
+    cvtrace_length = 0;
+    cvtrace_buffer[0] = '\\0';
 
-    fprintf(
-        stderr,
-        "\\n${CPP_TRACE_PREFIX}"
+    char header[256];
+
+    snprintf(
+        header,
+        sizeof(header),
+        "${CPP_TRACE_PREFIX}"
         "{\\"stepNumber\\":%u,"
         "\\"lineNumber\\":%d,"
         "\\"variables\\":{",
         cvtrace_step,
         line
     );
+
+    cvtrace_append(header);
 }
 
 static void cvtrace_value(
@@ -44,39 +81,56 @@ static void cvtrace_value(
     long double value
 ) {
     if (!cvtrace_first) {
-        fprintf(stderr, ",");
+        cvtrace_append(",");
     }
 
     cvtrace_first = 0;
 
-    fprintf(
-        stderr,
-        "\\"%s\\":\\"",
-        name
-    );
+    char number[128];
 
-    if (isnan(value)) {
-        fprintf(stderr, "NaN");
-    } else if (isinf(value)) {
-        fprintf(
-            stderr,
-            value < 0
+    double numeric_value = (double)value;
+
+    if (isnan(numeric_value)) {
+        snprintf(
+            number,
+            sizeof(number),
+            "NaN"
+        );
+    } else if (isinf(numeric_value)) {
+        snprintf(
+            number,
+            sizeof(number),
+            "%s",
+            numeric_value < 0
                 ? "-Infinity"
                 : "Infinity"
         );
     } else {
-        fprintf(
-            stderr,
-            "%.18Lg",
-            value
+        snprintf(
+            number,
+            sizeof(number),
+            "%.17g",
+            numeric_value
         );
     }
 
-    fprintf(stderr, "\\"");
+    cvtrace_append("\\"");
+    cvtrace_append(name);
+    cvtrace_append("\\":\\"");
+    cvtrace_append(number);
+    cvtrace_append("\\"");
 }
 
 static void cvtrace_end(void) {
-    fprintf(stderr, "}}\\n");
+    cvtrace_append("}}\\n");
+
+    fwrite(
+        cvtrace_buffer,
+        1,
+        cvtrace_length,
+        stderr
+    );
+
     fflush(stderr);
 }
 `;
@@ -101,9 +155,7 @@ export function createCppTraceProgram(
   ].join("\n");
 }
 
-export function parseCppTraceRecords(
-  stderr
-) {
+export function parseCppTraceRecords(stderr) {
   const steps = [];
   const diagnostics = [];
 
@@ -120,9 +172,7 @@ export function parseCppTraceRecords(
       continue;
     }
 
-    if (
-      !line.startsWith(CPP_TRACE_PREFIX)
-    ) {
+    if (!line.startsWith(CPP_TRACE_PREFIX)) {
       if (line.trim()) {
         diagnostics.push(line);
       }
@@ -140,7 +190,7 @@ export function parseCppTraceRecords(
       record = JSON.parse(payload);
     } catch {
       throw new Error(
-        "Invalid C/C++ trace record."
+        "Malformed C/C++ execution trace."
       );
     }
 

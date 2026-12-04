@@ -1,4 +1,3 @@
-
 const APP_ORIGIN =
   "https://codeverse-olive-three.vercel.app";
 
@@ -11,6 +10,7 @@ const MAX_STEPS = 500;
 
 let started = false;
 let runtimePromise = null;
+let currentStage = "Worker startup";
 
 function sendStatus(message, phase) {
   self.postMessage({
@@ -21,12 +21,39 @@ function sendStatus(message, phase) {
   });
 }
 
+function sendError(error) {
+  self.postMessage({
+    type: "ERROR",
+    language: "csharp",
+    error: `${currentStage}: ${
+      error?.message || error
+    }`.slice(0, 2000),
+  });
+}
+
+self.addEventListener("unhandledrejection", (event) => {
+  event.preventDefault();
+  sendError(event.reason);
+});
+
+self.addEventListener("error", (event) => {
+  event.preventDefault();
+
+  sendError(
+    event.message ||
+    "Unexpected worker error."
+  );
+});
+
 async function initializeRuntime() {
   if (!runtimePromise) {
     runtimePromise = (async () => {
+      currentStage = "Loading runtime manifest";
+
       const response = await fetch(
         `${RUNTIME_BASE}runtime-manifest.json`,
         {
+          mode: "cors",
           credentials: "omit",
           redirect: "error",
         }
@@ -34,7 +61,7 @@ async function initializeRuntime() {
 
       if (!response.ok) {
         throw new Error(
-          "C# runtime manifest is unavailable."
+          `Manifest HTTP ${response.status}`
         );
       }
 
@@ -47,9 +74,11 @@ async function initializeRuntime() {
         )
       ) {
         throw new Error(
-          "Invalid C# runtime configuration."
+          "Invalid .NET loader configuration."
         );
       }
+
+      currentStage = "Importing .NET loader";
 
       const loader = await import(
         `${RUNTIME_BASE}${manifest.loader}`
@@ -57,23 +86,64 @@ async function initializeRuntime() {
 
       if (!loader.dotnet) {
         throw new Error(
-          "Unable to load the .NET runtime."
+          ".NET loader export was not found."
         );
       }
 
-      const runtime = await loader.dotnet
-        .withDiagnosticTracing(false)
-        .create();
+      currentStage = "Initializing .NET WebAssembly";
+
+      let builder = loader.dotnet
+        .withDiagnosticTracing(false);
+
+      if (
+        typeof builder.withResourceLoader ===
+        "function"
+      ) {
+        builder = builder.withResourceLoader(
+          (
+            type,
+            name,
+            defaultUri,
+            integrity
+          ) => {
+            const url = new URL(
+              defaultUri,
+              RUNTIME_BASE
+            );
+
+            if (
+              url.origin !== APP_ORIGIN ||
+              !url.href.startsWith(RUNTIME_BASE)
+            ) {
+              throw new Error(
+                "Unexpected runtime resource URL."
+              );
+            }
+
+            return url.href;
+          }
+        );
+      }
+
+      const runtime = await builder.create();
+
+      currentStage = "Reading runtime configuration";
 
       const config = runtime.getConfig();
 
-      const exports =
+      const assemblyName =
+        config.mainAssemblyName ||
+        "CodeverseCSharpRuntime";
+
+      currentStage = "Loading C# execution bridge";
+
+      const assemblyExports =
         await runtime.getAssemblyExports(
-          config.mainAssemblyName
+          assemblyName
         );
 
       const bridge =
-        exports.CodeverseCSharpRuntime
+        assemblyExports.CodeverseCSharpRuntime
           ?.Services
           ?.CSharpRuntimeBridge;
 
@@ -83,7 +153,7 @@ async function initializeRuntime() {
         typeof bridge.GetRuntimeInfo !== "function"
       ) {
         throw new Error(
-          "C# execution bridge is unavailable."
+          "C# execution bridge exports were not found."
         );
       }
 
@@ -137,8 +207,9 @@ function validateResult(result) {
       );
     }
 
-    const variables =
-      Object.entries(step.variables);
+    const variables = Object.entries(
+      step.variables
+    );
 
     if (
       variables.length > 50 ||
@@ -174,6 +245,8 @@ self.addEventListener(
     started = true;
 
     try {
+      currentStage = "Validating source code";
+
       if (data.language !== "csharp") {
         throw new Error(
           "Unsupported programming language."
@@ -182,16 +255,11 @@ self.addEventListener(
 
       if (
         typeof data.code !== "string" ||
-        !data.code.trim()
+        !data.code.trim() ||
+        data.code.length > MAX_CODE_LENGTH
       ) {
         throw new Error(
-          "Source code cannot be empty."
-        );
-      }
-
-      if (data.code.length > MAX_CODE_LENGTH) {
-        throw new Error(
-          "Source code cannot exceed 10,000 characters."
+          "Invalid C# source code."
         );
       }
 
@@ -200,8 +268,9 @@ self.addEventListener(
         "INITIALIZING"
       );
 
-      const bridge =
-        await initializeRuntime();
+      const bridge = await initializeRuntime();
+
+      currentStage = "Preparing C# compiler";
 
       sendStatus(
         "Preparing C# compiler...",
@@ -214,19 +283,23 @@ self.addEventListener(
 
       if (runtimeInfo.language !== "csharp") {
         throw new Error(
-          "Invalid C# runtime information."
+          "Invalid runtime information."
         );
       }
+
+      currentStage = "Compiling and executing C#";
 
       sendStatus(
         "Executing C# code...",
         "EXECUTING"
       );
 
+      const rawResult = bridge.Execute(data.code);
+
+      currentStage = "Validating execution result";
+
       const result = validateResult(
-        JSON.parse(
-          bridge.Execute(data.code)
-        )
+        JSON.parse(rawResult)
       );
 
       self.postMessage({
@@ -236,13 +309,7 @@ self.addEventListener(
       });
 
     } catch (error) {
-      self.postMessage({
-        type: "ERROR",
-        language: "csharp",
-        error: String(
-          error?.message || error
-        ).slice(0, 2000),
-      });
+      sendError(error);
     }
   }
 );
