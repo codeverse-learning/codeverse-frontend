@@ -1097,15 +1097,6 @@ export const PLAYGROUNDS = [
     enabled: true,
   },
   {
-    id: "flutter",
-    name: "Flutter",
-    shortName: "Flutter",
-    description: "Dart & Mobile Development",
-    symbol: "F",
-    color: "#38bdf8",
-    enabled: true,
-  },
-  {
     id: "nextjs",
     name: "Next.js",
     shortName: "Next.js",

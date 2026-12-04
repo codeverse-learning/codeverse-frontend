@@ -1,4 +1,3 @@
-
 import { useState, useLayoutEffect, useRef } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 
@@ -16,7 +15,6 @@ import PlaygroundSelector from "../components/playground/PlaygroundSelector";
 import FrameworkPlayground from "../components/playground/FrameworkPlayground";
 import WebPlayground from "../components/playground/WebPlayground";
 import ReactNativePlayground from "../components/playground/ReactNativePlayground";
-import FlutterPlayground from "../components/playground/FlutterPlayground";
 
 import { PLAYGROUNDS } from "../components/playground/playgroundTemplates";
 
@@ -26,17 +24,16 @@ export default function LivePlayground() {
 
   const requestedEnvironment = searchParams.get("environment");
 
-  const [selected, setSelected] = useState(() => {
-    const validEnvironment =
-      ["web", "react-native", "flutter"].includes(
-        requestedEnvironment
-      ) ||
-      PLAYGROUNDS.some(
-        (item) => item.id === requestedEnvironment && item.enabled
-      );
+  const validEnvironment = PLAYGROUNDS.some(
+    (item) =>
+      item.id === requestedEnvironment &&
+      item.id !== "flutter" &&
+      item.enabled
+  );
 
-    return validEnvironment ? requestedEnvironment : "web";
-  });
+  const [selected, setSelected] = useState(
+    () => validEnvironment ? requestedEnvironment : "web"
+  );
 
   const [focusMode, setFocusMode] = useState(false);
   const [showPracticeNotice, setShowPracticeNotice] = useState(true);
@@ -46,8 +43,24 @@ export default function LivePlayground() {
   const headerRef = useRef(null);
 
   const framework = PLAYGROUNDS.find(
-    (item) => item.id === selected
+    (item) =>
+      item.id === selected &&
+      item.id !== "flutter" &&
+      item.enabled
   );
+
+  const handleSelect = (environment) => {
+    const available = PLAYGROUNDS.some(
+      (item) =>
+        item.id === environment &&
+        item.id !== "flutter" &&
+        item.enabled
+    );
+
+    if (available) {
+      setSelected(environment);
+    }
+  };
 
   useLayoutEffect(() => {
     const updateHeight = () => {
@@ -100,9 +113,6 @@ export default function LivePlayground() {
 
       case "react-native":
         return <ReactNativePlayground />;
-
-      case "flutter":
-        return <FlutterPlayground />;
 
       default:
         return framework ? (
@@ -212,7 +222,7 @@ export default function LivePlayground() {
           </div>
 
           {/* Course Practice Notice */}
-          {requestedEnvironment &&
+          {validEnvironment &&
             showPracticeNotice &&
             !focusMode && (
               <div className="mb-3 flex items-start gap-3 rounded-lg border border-purple-500/20 bg-purple-500/[0.06] px-3 py-2.5">
@@ -248,7 +258,7 @@ export default function LivePlayground() {
           {/* Environment Navigation */}
           <PlaygroundSelector
             selected={selected}
-            onSelect={setSelected}
+            onSelect={handleSelect}
           />
         </section>
       </div>
