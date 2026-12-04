@@ -1,7 +1,7 @@
 {
   "mainAssemblyName": "CodeverseCSharpRuntime",
   "resources": {
-    "hash": "sha256-i2JL5OG9Co97VT3SYoYMRA+0IyxjYWe1CHBfhLkCDs4=",
+    "hash": "sha256-sVI8XIUS2e9I+eGq6YqLrBIsivbC7hW4WyzVx/aqQnc=",
     "jsModuleNative": {
       "dotnet.native.8.0.34.5r5o1ee0mr.js": "sha256-Uc+HxggmSGuU1CkPjbVFhBiqRQ6cUsH1lnQ1keONjkE="
     },
@@ -15,7 +15,7 @@
       "icudt.dat": "sha256-tO5O5YzMTVSaKBboxAqezOQL9ewmupzV2JrB5Rkc8a4="
     },
     "assembly": {
-      "CodeverseCSharpRuntime.wasm": "sha256-wOY8eduVfrHW/Nd++vKclCUk6I94dpK9o7yxUB/X6pk=",
+      "CodeverseCSharpRuntime.wasm": "sha256-9hbxz4lpEpAgTBfzsGQzk1LF5TWuvZmQZDxCQ0UudOQ=",
       "Microsoft.AspNetCore.Authorization.wasm": "sha256-GVsBTLAc7boOhRIa5QXMicoYQsY5pjLvZjPbH3BRSwo=",
       "Microsoft.AspNetCore.Components.Forms.wasm": "sha256-UXNCgGrfArbRstxdOVyIwoSpXSwcTxEdBcYMQz0eK8E=",
       "Microsoft.AspNetCore.Components.wasm": "sha256-kxkU4hhnl/DQZYXHoeRFX3cuIunvh4wu1J10pawfCWs=",

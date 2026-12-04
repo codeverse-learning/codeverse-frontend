@@ -1,4 +1,3 @@
-
 using Microsoft.CodeAnalysis;
 using System.Reflection;
 
@@ -19,12 +18,16 @@ public sealed class ReferenceAssemblyProvider
         "netstandard.dll"
     };
 
-    private readonly Lazy<IReadOnlyList<MetadataReference>>
-        _references = new(LoadReferences);
+    private IReadOnlyList<MetadataReference>? _references;
 
     public IReadOnlyList<MetadataReference> GetReferences()
     {
-        return _references.Value;
+        if (_references is null)
+        {
+            _references = LoadReferences();
+        }
+
+        return _references;
     }
 
     private static IReadOnlyList<MetadataReference>

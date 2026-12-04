@@ -1,4 +1,3 @@
-
 using System.Reflection;
 using System.Text;
 using System.Text.Json;
@@ -46,13 +45,13 @@ public sealed class CSharpExecutionService
     private const string TracePrefix =
         "__CODEVERSE_CSHARP_TRACE__:";
 
-    private static readonly object ExecutionLock = new();
-
     private readonly CSharpCompiler _compiler;
 
     private readonly ReferenceAssemblyProvider _references;
 
     private readonly CSharpInstrumenter _instrumenter;
+
+    private bool _executing;
 
     public CSharpExecutionService(
         CSharpCompiler compiler,
@@ -66,9 +65,24 @@ public sealed class CSharpExecutionService
 
     public CSharpExecutionResult Execute(string source)
     {
-        lock (ExecutionLock)
+        if (_executing)
+        {
+            return Failure(
+                "Another C# execution is already running.",
+                new List<CSharpTraceStep>(),
+                ""
+            );
+        }
+
+        _executing = true;
+
+        try
         {
             return ExecuteInternal(source);
+        }
+        finally
+        {
+            _executing = false;
         }
     }
 
@@ -81,8 +95,14 @@ public sealed class CSharpExecutionService
         using var outputWriter =
             new BoundedOutputWriter();
 
-        var originalOut = Console.Out;
-        var originalError = Console.Error;
+        TextWriter? originalOut = null;
+        TextWriter? originalError = null;
+        TraceOutputWriter? traceWriter = null;
+
+        bool outRedirected = false;
+        bool errorRedirected = false;
+
+        string stage = "Validating source code";
 
         try
         {
@@ -104,10 +124,19 @@ public sealed class CSharpExecutionService
                 );
             }
 
+            stage = "Loading compiler references";
+
+            var references =
+                _references.GetReferences();
+
+            stage = "Validating C# semantics";
+
             CSharpSemanticGuard.Validate(
                 source,
-                _references.GetReferences()
+                references
             );
+
+            stage = "Instrumenting source code";
 
             var instrumented =
                 _instrumenter.Instrument(source);
@@ -125,14 +154,18 @@ public sealed class CSharpExecutionService
                 );
             }
 
+            stage = "Preparing trace runtime";
+
             var program =
                 CSharpTraceRuntime.CreateTraceProgram(
                     instrumented.Source
                 );
 
+            stage = "Compiling with Roslyn";
+
             var compilation = _compiler.Compile(
                 program,
-                _references.GetReferences()
+                references
             );
 
             if (
@@ -141,25 +174,40 @@ public sealed class CSharpExecutionService
             )
             {
                 return Failure(
-                    compilation.Error ??
-                    "Compilation failed.",
+                    $"{stage}: " +
+                    (
+                        compilation.Error ??
+                        "Compilation failed."
+                    ),
                     steps,
                     ""
                 );
             }
 
-            using var traceWriter =
+            stage = "Preparing output capture";
+
+            originalOut = Console.Out;
+            originalError = Console.Error;
+
+            traceWriter =
                 new TraceOutputWriter(
                     steps,
                     outputWriter
                 );
 
             Console.SetOut(outputWriter);
+            outRedirected = true;
+
             Console.SetError(traceWriter);
+            errorRedirected = true;
+
+            stage = "Loading compiled assembly";
 
             var assembly = Assembly.Load(
                 compilation.AssemblyBytes
             );
+
+            stage = "Resolving Main method";
 
             var entryPoint = assembly.EntryPoint;
 
@@ -197,17 +245,23 @@ public sealed class CSharpExecutionService
                 );
             }
 
-            var returnValue = entryPoint.Invoke(
-                null,
-                arguments
-            );
-
-            if (returnValue is Task)
+            if (
+                typeof(Task).IsAssignableFrom(
+                    entryPoint.ReturnType
+                )
+            )
             {
                 throw new InvalidOperationException(
                     "Asynchronous entry points are not supported."
                 );
             }
+
+            stage = "Executing compiled C# program";
+
+            var returnValue = entryPoint.Invoke(
+                null,
+                arguments
+            );
 
             if (returnValue is int exitCode &&
                 exitCode != 0)
@@ -218,6 +272,8 @@ public sealed class CSharpExecutionService
                     outputWriter.GetOutput()
                 );
             }
+
+            stage = "Preparing execution result";
 
             return new CSharpExecutionResult
             {
@@ -230,8 +286,11 @@ public sealed class CSharpExecutionService
         catch (TargetInvocationException error)
         {
             return Failure(
-                error.InnerException?.Message ??
-                error.Message,
+                $"{stage}: " +
+                (
+                    error.InnerException?.Message ??
+                    error.Message
+                ),
                 steps,
                 outputWriter.GetOutput()
             );
@@ -239,15 +298,37 @@ public sealed class CSharpExecutionService
         catch (Exception error)
         {
             return Failure(
-                error.Message,
+                $"{stage}: {error.Message}",
                 steps,
                 outputWriter.GetOutput()
             );
         }
         finally
         {
-            Console.SetOut(originalOut);
-            Console.SetError(originalError);
+            try
+            {
+                if (outRedirected && originalOut is not null)
+                {
+                    Console.SetOut(originalOut);
+                }
+            }
+            finally
+            {
+                try
+                {
+                    if (
+                        errorRedirected &&
+                        originalError is not null
+                    )
+                    {
+                        Console.SetError(originalError);
+                    }
+                }
+                finally
+                {
+                    traceWriter?.Dispose();
+                }
+            }
         }
     }
 
