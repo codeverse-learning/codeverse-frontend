@@ -16,7 +16,6 @@ const LANGUAGES = [
   { id: "cpp", label: "C++", available: true },
   { id: "csharp", label: "C#", available: true },
   { id: "php", label: "PHP", available: true },
-  { id: "dart", label: "Dart", available: true },
 ];
 
 const EXAMPLES = {
@@ -496,4 +495,5 @@ export default function CodeTimeMachine() {
     </div>
   );
 }
+
 
