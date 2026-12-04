@@ -9,10 +9,14 @@ const MAX_OUTPUT_LENGTH = 10000;
 const MAX_STEPS = 500;
 
 let started = false;
+let finished = false;
 let runtimePromise = null;
+
 let currentStage = "Worker startup";
 
 function sendStatus(message, phase) {
+  if (finished) return;
+
   self.postMessage({
     type: "STATUS",
     language: "csharp",
@@ -22,6 +26,10 @@ function sendStatus(message, phase) {
 }
 
 function sendError(error) {
+  if (finished) return;
+
+  finished = true;
+
   self.postMessage({
     type: "ERROR",
     language: "csharp",
@@ -41,9 +49,29 @@ self.addEventListener("error", (event) => {
 
   sendError(
     event.message ||
-    "Unexpected worker error."
+    "Unexpected C# worker error."
   );
 });
+
+function validateResourceUrl(resource) {
+  const url = new URL(
+    resource,
+    RUNTIME_BASE
+  );
+
+  if (
+    url.origin !== APP_ORIGIN ||
+    !url.href.startsWith(RUNTIME_BASE) ||
+    url.username ||
+    url.password
+  ) {
+    throw new Error(
+      "Unexpected C# runtime resource URL."
+    );
+  }
+
+  return url.href;
+}
 
 async function initializeRuntime() {
   if (!runtimePromise) {
@@ -68,32 +96,35 @@ async function initializeRuntime() {
       const manifest = await response.json();
 
       if (
-        typeof manifest.loader !== "string" ||
-        !/^dotnet\.[a-zA-Z0-9_-]+\.js$/.test(
-          manifest.loader
-        )
+        manifest.language !== "csharp" ||
+        manifest.framework !== "net8.0" ||
+        manifest.loader !== "dotnet.js" ||
+        manifest.bootConfig !== "blazor.boot.json"
       ) {
         throw new Error(
-          "Invalid .NET loader configuration."
+          "Invalid .NET 8 runtime configuration."
         );
       }
 
-      currentStage = "Importing .NET loader";
+      currentStage = "Importing .NET 8 loader";
 
       const loader = await import(
-        `${RUNTIME_BASE}${manifest.loader}`
+        validateResourceUrl(manifest.loader)
       );
 
       if (!loader.dotnet) {
         throw new Error(
-          ".NET loader export was not found."
+          ".NET runtime loader export was not found."
         );
       }
 
-      currentStage = "Initializing .NET WebAssembly";
+      currentStage = "Configuring .NET 8 runtime";
 
       let builder = loader.dotnet
-        .withDiagnosticTracing(false);
+        .withDiagnosticTracing(false)
+        .withConfigSrc(
+          `${RUNTIME_BASE}blazor.boot.json`
+        );
 
       if (
         typeof builder.withResourceLoader ===
@@ -106,32 +137,19 @@ async function initializeRuntime() {
             defaultUri,
             integrity
           ) => {
-            const url = new URL(
-              defaultUri,
-              RUNTIME_BASE
-            );
-
-            if (
-              url.origin !== APP_ORIGIN ||
-              !url.href.startsWith(RUNTIME_BASE)
-            ) {
-              throw new Error(
-                "Unexpected runtime resource URL."
-              );
-            }
-
-            return url.href;
+            return validateResourceUrl(defaultUri);
           }
         );
       }
 
+      currentStage = "Initializing .NET 8 WebAssembly";
+
+      sendStatus(
+        "Loading .NET 8 WebAssembly runtime...",
+        "INITIALIZING"
+      );
+
       const runtime = await builder.create();
-
-        currentStage = "Starting managed C# runtime";
-
-        runtime.runMain().catch((error) => {
-        sendError(error);
-        });
 
       currentStage = "Reading runtime configuration";
 
@@ -196,6 +214,7 @@ function validateResult(result) {
     const step = result.steps[i];
 
     if (
+      !step ||
       step.stepNumber !== i + 1 ||
       !Number.isInteger(step.lineNumber) ||
       step.lineNumber < 1 ||
@@ -221,7 +240,7 @@ function validateResult(result) {
       variables.length > 50 ||
       variables.some(
         ([name, value]) =>
-          typeof name !== "string" ||
+          !/^[a-zA-Z_][a-zA-Z0-9_]*$/.test(name) ||
           typeof value !== "string" ||
           value.length > 200
       )
@@ -243,7 +262,8 @@ self.addEventListener(
     if (
       !data ||
       data.type !== "EXECUTE" ||
-      started
+      started ||
+      finished
     ) {
       return;
     }
@@ -279,7 +299,7 @@ self.addEventListener(
       currentStage = "Preparing C# compiler";
 
       sendStatus(
-        "Preparing C# compiler...",
+        "Preparing Roslyn compiler...",
         "COMPILING"
       );
 
@@ -287,9 +307,12 @@ self.addEventListener(
         bridge.GetRuntimeInfo()
       );
 
-      if (runtimeInfo.language !== "csharp") {
+      if (
+        runtimeInfo.language !== "csharp" ||
+        !String(runtimeInfo.version).startsWith("8.")
+      ) {
         throw new Error(
-          "Invalid runtime information."
+          "Unexpected C# runtime version."
         );
       }
 
@@ -307,6 +330,10 @@ self.addEventListener(
       const result = validateResult(
         JSON.parse(rawResult)
       );
+
+      if (finished) return;
+
+      finished = true;
 
       self.postMessage({
         type: "RESULT",
