@@ -1,4 +1,4 @@
-
+﻿
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 
@@ -62,7 +62,8 @@ public sealed class CSharpCompiler
                     optimizationLevel: OptimizationLevel.Debug,
                     allowUnsafe: false,
                     checkOverflow: true,
-                    deterministic: true
+                    deterministic: true,
+                    concurrentBuild: false
                 );
 
             var compilation = CSharpCompilation.Create(
@@ -108,12 +109,12 @@ public sealed class CSharpCompiler
                 Error = null
             };
         }
-        catch (Exception)
+        catch (Exception error)
         {
             return new CSharpCompilationResult
             {
                 Success = false,
-                Error = "The C# compiler could not complete compilation."
+                Error = $"{error.GetType().Name}: {error.Message}\n{error.StackTrace}"
             };
         }
     }
@@ -139,3 +140,4 @@ public sealed class CSharpCompiler
             $"{diagnostic.Id}: {message}";
     }
 }
+

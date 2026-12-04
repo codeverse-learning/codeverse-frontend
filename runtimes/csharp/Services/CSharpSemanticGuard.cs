@@ -1,4 +1,4 @@
-
+﻿
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
@@ -49,11 +49,12 @@ public static class CSharpSemanticGuard
             new CSharpCompilationOptions(
                 OutputKind.ConsoleApplication,
                 allowUnsafe: false,
-                checkOverflow: true
+                checkOverflow: true,
+                concurrentBuild: false
             )
         );
 
-        var errors = compilation.GetDiagnostics()
+        var errors = GetCompilationDiagnostics(compilation)
             .Where(d =>
                 d.Severity == DiagnosticSeverity.Error
             )
@@ -259,6 +260,24 @@ public static class CSharpSemanticGuard
         }
     }
 
+    private static Diagnostic[] GetCompilationDiagnostics(
+        CSharpCompilation compilation
+    )
+    {
+        try
+        {
+            return compilation.GetDiagnostics().ToArray();
+        }
+        catch (Exception error)
+        {
+            throw new InvalidOperationException(
+                $"Roslyn diagnostics: {error.GetType().Name}: " +
+                $"{error.Message}\n{error.StackTrace}",
+                error
+            );
+        }
+    }
+
     private static void Reject(
         SyntaxNode node,
         string message
@@ -273,3 +292,4 @@ public static class CSharpSemanticGuard
         );
     }
 }
+
