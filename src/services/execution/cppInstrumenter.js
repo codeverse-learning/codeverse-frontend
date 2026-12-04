@@ -1,3 +1,4 @@
+﻿import { validateCppSyntax } from "./cppSyntaxGuard";
 
 import { parseCppSource } from "./cppParser";
 
@@ -178,6 +179,7 @@ export async function instrumentCppSource(
       );
     }
 
+    validateCppSyntax(language, parsed.rootNode, source);
     validateTree(parsed.rootNode);
 
     const edits = [];
@@ -458,3 +460,4 @@ export async function instrumentCppSource(
     parsed.dispose();
   }
 }
+

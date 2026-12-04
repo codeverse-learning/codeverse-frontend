@@ -1,4 +1,4 @@
-import {
+﻿import {
   getLanguageConfig,
   getAvailableLanguages,
   isLanguageAvailable,
@@ -7,12 +7,11 @@ import {
 import { executeInSandbox } from "./sandboxExecution";
 
 // Temporary runtime verification mode
-const RUNTIME_VERIFICATION_MODE = true;
+const RUNTIME_VERIFICATION_MODE = false;
 
 const NEW_RUNTIMES = new Set([
   "c",
   "cpp",
-  "csharp",
 ]);
 
 const VERIFICATION_PROGRAMS = {
@@ -279,3 +278,5 @@ export {
   getAvailableLanguages,
   isLanguageAvailable,
 };
+
+
