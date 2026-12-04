@@ -127,6 +127,12 @@ async function initializeRuntime() {
 
       const runtime = await builder.create();
 
+        currentStage = "Starting managed C# runtime";
+
+        runtime.runMain().catch((error) => {
+        sendError(error);
+        });
+
       currentStage = "Reading runtime configuration";
 
       const config = runtime.getConfig();

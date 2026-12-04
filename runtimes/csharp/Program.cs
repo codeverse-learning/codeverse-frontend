@@ -1,8 +1,6 @@
-
 using System.Runtime.InteropServices;
 
-if (!RuntimeInformation.IsOSPlatform(
-    OSPlatform.Create("BROWSER")))
+if (!OperatingSystem.IsBrowser())
 {
     throw new PlatformNotSupportedException(
         "This runtime requires WebAssembly."
@@ -12,3 +10,6 @@ if (!RuntimeInformation.IsOSPlatform(
 Console.WriteLine(
     "Codeverse C# runtime initialized."
 );
+
+// Keep the runtime active for JavaScript interop.
+await Task.Delay(Timeout.Infinite);
