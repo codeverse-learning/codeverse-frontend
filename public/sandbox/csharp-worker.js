@@ -120,11 +120,37 @@ async function initializeRuntime() {
 
       currentStage = "Configuring .NET 8 runtime";
 
-      let builder = loader.dotnet
-        .withDiagnosticTracing(false)
-        .withConfigSrc(
-          `${RUNTIME_BASE}blazor.boot.json`
+      currentStage = "Downloading .NET 8 boot configuration";
+
+        const bootResponse = await fetch(
+        `${RUNTIME_BASE}blazor.boot.json`,
+        {
+            mode: "cors",
+            credentials: "omit",
+            redirect: "error",
+            cache: "no-store",
+        }
         );
+
+        if (!bootResponse.ok) {
+        throw new Error(
+            `Boot configuration HTTP ${bootResponse.status}`
+        );
+        }
+
+        const bootConfig = await bootResponse.json();
+
+        if (!bootConfig || !bootConfig.resources) {
+        throw new Error(
+            "Invalid .NET 8 boot configuration."
+        );
+        }
+
+        currentStage = "Configuring .NET 8 runtime";
+
+        let builder = loader.dotnet
+        .withDiagnosticTracing(false)
+        .withConfig(bootConfig);
 
       if (
         typeof builder.withResourceLoader ===
