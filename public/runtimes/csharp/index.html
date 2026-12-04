@@ -6,30 +6,12 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>CodeverseCSharpRuntime</title>
     <base href="/" />
-    <link href="_framework/dotnet.9napjabv2a.js" rel="preload" as="script" fetchpriority="high" crossorigin="anonymous" integrity="sha256-2zKzzNGXsX3lEzhYGRkU4knFX/UyQ4XAYIxNA+KJeFE=" />
+    <link rel="preload" id="webassembly" />
     <link rel="stylesheet" href="lib/bootstrap/dist/css/bootstrap.min.css" />
     <link rel="stylesheet" href="css/app.css" />
     <link rel="icon" type="image/png" href="favicon.png" />
     <link href="CodeverseCSharpRuntime.styles.css" rel="stylesheet" />
-    <script type="importmap">{
-  "imports": {
-    "./_framework/blazor.webassembly.js": "./_framework/blazor.webassembly.958z1vx7fr.js",
-    "./_framework/dotnet.js": "./_framework/dotnet.9napjabv2a.js",
-    "./_framework/dotnet.native.js": "./_framework/dotnet.native.irmrshy9si.js",
-    "./_framework/dotnet.runtime.js": "./_framework/dotnet.runtime.zbexyp8zrs.js"
-  },
-  "scopes": {},
-  "integrity": {
-    "./_framework/blazor.webassembly.958z1vx7fr.js": "sha256-A59Tr9HqEhHMu8kU7kruLI9ayw5MRS6Lvc6z7jCbghk=",
-    "./_framework/blazor.webassembly.js": "sha256-A59Tr9HqEhHMu8kU7kruLI9ayw5MRS6Lvc6z7jCbghk=",
-    "./_framework/dotnet.9napjabv2a.js": "sha256-2zKzzNGXsX3lEzhYGRkU4knFX/UyQ4XAYIxNA+KJeFE=",
-    "./_framework/dotnet.js": "sha256-2zKzzNGXsX3lEzhYGRkU4knFX/UyQ4XAYIxNA+KJeFE=",
-    "./_framework/dotnet.native.irmrshy9si.js": "sha256-/otq1C+I6n0K6jKV6KbnrckjkqKA76bUj7CYr+VxDFs=",
-    "./_framework/dotnet.native.js": "sha256-/otq1C+I6n0K6jKV6KbnrckjkqKA76bUj7CYr+VxDFs=",
-    "./_framework/dotnet.runtime.js": "sha256-MZMguyke9CroSQl+L/SHIGFkPTD+LtYGXkXjAvwWx40=",
-    "./_framework/dotnet.runtime.zbexyp8zrs.js": "sha256-MZMguyke9CroSQl+L/SHIGFkPTD+LtYGXkXjAvwWx40="
-  }
-}</script>
+    <script type="importmap"></script>
 </head>
 
 <body>
@@ -46,7 +28,7 @@
         <a href="." class="reload">Reload</a>
         <span class="dismiss">🗙</span>
     </div>
-    <script src="_framework/blazor.webassembly.958z1vx7fr.js"></script>
+    <script src="_framework/blazor.webassembly#[.{fingerprint}].js"></script>
 </body>
 
 </html>

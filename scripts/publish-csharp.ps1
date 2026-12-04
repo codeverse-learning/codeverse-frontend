@@ -1,26 +1,44 @@
-
 $ErrorActionPreference = "Stop"
 
 $Root = Split-Path -Parent $PSScriptRoot
 
-$Project = Join-Path $Root `
-    "runtimes/csharp/CodeverseCSharpRuntime.csproj"
+$ProjectDirectory = Join-Path $Root "runtimes/csharp"
 
-$PublishDirectory = Join-Path $Root `
-    "runtimes/csharp/publish"
+$Project = Join-Path $ProjectDirectory `
+    "CodeverseCSharpRuntime.csproj"
 
-$Destination = Join-Path $Root `
-    "public/runtimes/csharp"
+$PublishDirectory = Join-Path $ProjectDirectory "publish"
 
-Write-Host "Publishing C# WebAssembly runtime..." `
+$Destination = Join-Path $Root "public/runtimes/csharp"
+
+Write-Host "Publishing C# .NET 8 WebAssembly runtime..." `
     -ForegroundColor Cyan
 
-dotnet publish $Project `
-    -c Release `
-    -o $PublishDirectory
+Push-Location $ProjectDirectory
 
-if ($LASTEXITCODE -ne 0) {
-    throw "C# runtime publishing failed."
+try {
+    $SdkVersion = dotnet --version
+
+    if ($SdkVersion -notmatch '^8\.') {
+        throw "Expected .NET 8 SDK, found $SdkVersion"
+    }
+
+    Write-Host "Using SDK: $SdkVersion"
+
+    if (Test-Path $PublishDirectory) {
+        Remove-Item $PublishDirectory -Recurse -Force
+    }
+
+    dotnet publish $Project `
+        -c Release `
+        -o $PublishDirectory
+
+    if ($LASTEXITCODE -ne 0) {
+        throw "C# runtime publishing failed."
+    }
+}
+finally {
+    Pop-Location
 }
 
 $WebRoot = Join-Path $PublishDirectory "wwwroot"
@@ -31,23 +49,24 @@ if (!(Test-Path $Framework)) {
     throw "Published WebAssembly framework was not found."
 }
 
-$Loaders = @(
-    Get-ChildItem $Framework -File |
-    Where-Object {
-        $_.Name -match '^dotnet\.[a-zA-Z0-9_-]+\.js$'
-    }
-)
+$LoaderPath = Join-Path $Framework "dotnet.js"
 
-if ($Loaders.Count -ne 1) {
-    throw "Expected exactly one .NET runtime loader."
+$BootPath = Join-Path $Framework "blazor.boot.json"
+
+if (!(Test-Path $LoaderPath)) {
+    throw ".NET 8 runtime loader was not found."
 }
 
-$Loader = $Loaders[0]
+if (!(Test-Path $BootPath)) {
+    throw "Blazor boot configuration was not found."
+}
 
 $Manifest = @{
     language = "csharp"
     runtime = "dotnet-wasm"
-    loader = $Loader.Name
+    framework = "net8.0"
+    loader = "dotnet.js"
+    bootConfig = "blazor.boot.json"
     maxCodeLength = 10000
     maxSteps = 500
     maxOutputLength = 10000
@@ -75,10 +94,19 @@ Copy-Item `
     -Recurse `
     -Force
 
-$Files = Get-ChildItem `
-    $Destination `
-    -Recurse `
-    -File
+Write-Host "Removing compressed duplicate files..." `
+    -ForegroundColor Cyan
+
+Get-ChildItem $Destination -Recurse -File |
+Where-Object {
+    $_.Extension -in @(".gz", ".br") -and
+    (Test-Path ($_.FullName -replace '\.(gz|br)$',''))
+} |
+Remove-Item -Force
+
+$Files = @(
+    Get-ChildItem $Destination -Recurse -File
+)
 
 $TotalBytes = (
     $Files |
@@ -89,12 +117,13 @@ Write-Host ""
 Write-Host "C# RUNTIME PUBLISH SUCCESSFUL" `
     -ForegroundColor Green
 
-Write-Host "Loader: $($Loader.Name)"
+Write-Host "Framework: net8.0"
+Write-Host "Loader: dotnet.js"
+Write-Host "Boot configuration: blazor.boot.json"
 Write-Host "Files: $($Files.Count)"
 
 Write-Host (
-    "Total size: {0:N2} MB" -f `
-    ($TotalBytes / 1MB)
+    "Total size: {0:N2} MB" -f ($TotalBytes / 1MB)
 )
 
 Write-Host ""

@@ -1,5 +1,3 @@
-using System.Runtime.InteropServices;
-
 if (!OperatingSystem.IsBrowser())
 {
     throw new PlatformNotSupportedException(
@@ -10,6 +8,3 @@ if (!OperatingSystem.IsBrowser())
 Console.WriteLine(
     "Codeverse C# runtime initialized."
 );
-
-// Keep the runtime active for JavaScript interop.
-await Task.Delay(Timeout.Infinite);

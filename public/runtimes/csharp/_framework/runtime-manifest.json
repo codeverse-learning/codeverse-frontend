@@ -1,8 +1,10 @@
 ﻿{
-    "maxCodeLength":  10000,
-    "loader":  "dotnet.9napjabv2a.js",
-    "language":  "csharp",
     "maxOutputLength":  10000,
+    "maxCodeLength":  10000,
+    "runtime":  "dotnet-wasm",
     "maxSteps":  500,
-    "runtime":  "dotnet-wasm"
+    "bootConfig":  "blazor.boot.json",
+    "language":  "csharp",
+    "framework":  "net8.0",
+    "loader":  "dotnet.js"
 }
